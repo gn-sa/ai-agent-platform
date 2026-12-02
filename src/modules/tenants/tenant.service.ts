@@ -1,0 +1,59 @@
+import { TenantInactiveError, TenantNotFoundError } from "./tenant.errors.js";
+import type {
+  CreateTenantInput,
+  Tenant,
+  TenantRepository,
+  UpdateTenantInput
+} from "./tenant.types.js";
+
+export class TenantService {
+  constructor(private readonly repository: TenantRepository) {}
+
+  async createTenant(input: CreateTenantInput): Promise<Tenant> {
+    return this.repository.create(input);
+  }
+
+  async listTenants(): Promise<Tenant[]> {
+    return this.repository.findAll();
+  }
+
+  async updateTenant(tenantId: string, input: UpdateTenantInput): Promise<Tenant> {
+    const updated = await this.repository.update(tenantId, input);
+    if (!updated) {
+      throw new TenantNotFoundError(tenantId);
+    }
+
+    return updated;
+  }
+
+  async getById(id: string): Promise<Tenant> {
+    const tenant = await this.repository.findById(id);
+    if (!tenant) {
+      throw new TenantNotFoundError(id);
+    }
+
+    return tenant;
+  }
+
+  async resolveById(trustedTenantId: string): Promise<Tenant> {
+    const tenant = await this.repository.findById(trustedTenantId);
+    return this.ensureActiveTenant(tenant, trustedTenantId);
+  }
+
+  async resolveBySlug(trustedSlug: string): Promise<Tenant> {
+    const tenant = await this.repository.findBySlug(trustedSlug);
+    return this.ensureActiveTenant(tenant, trustedSlug);
+  }
+
+  private ensureActiveTenant(tenant: Tenant | null, identifier: string): Tenant {
+    if (!tenant) {
+      throw new TenantNotFoundError(identifier);
+    }
+
+    if (tenant.status !== "active") {
+      throw new TenantInactiveError(tenant.id);
+    }
+
+    return tenant;
+  }
+}

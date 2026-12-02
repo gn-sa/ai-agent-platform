@@ -1,0 +1,132 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TenantStatus {
+  active
+  inactive
+}
+
+enum AgentStatus {
+  active
+  inactive
+}
+
+enum ConversationStatus {
+  open
+  closed
+}
+
+enum MessageRole {
+  user
+  assistant
+}
+
+model Tenant {
+  id            String                @id @default(uuid())
+  name          String
+  slug          String                @unique
+  status        TenantStatus          @default(active)
+  createdAt     DateTime              @default(now())
+  agents        Agent[]
+  conversations Conversation[]
+  messages      ConversationMessage[]
+  sessions      ConversationSession[]
+  usageWindows  TenantUsageWindow[]
+
+  @@map("tenants")
+}
+
+model Agent {
+  id            String         @id @default(uuid())
+  tenantId      String         @unique
+  name          String
+  instructions  String
+  model         String
+  allowedTools  String[]       @default([])
+  status        AgentStatus    @default(active)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  conversations Conversation[]
+
+  @@unique([id, tenantId])
+  @@map("agents")
+}
+
+model Conversation {
+  id        String                @id @default(uuid())
+  tenantId  String
+  agentId   String
+  channel   String
+  status    ConversationStatus    @default(open)
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+  tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  agent     Agent                 @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  messages  ConversationMessage[]
+  sessions  ConversationSession[]
+
+  @@unique([id, tenantId])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@map("conversations")
+}
+
+model ConversationMessage {
+  id             String       @id @default(uuid())
+  conversationId String
+  tenantId       String
+  role           MessageRole
+  content        String
+  createdAt      DateTime     @default(now())
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  conversation   Conversation @relation(fields: [conversationId, tenantId], references: [id, tenantId], onDelete: Restrict)
+
+  @@index([tenantId, conversationId, createdAt])
+  @@map("conversation_messages")
+}
+
+model ConversationSession {
+  id             String       @id @default(uuid())
+  conversationId String
+  tenantId       String
+  tokenHash      String       @unique
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  conversation   Conversation @relation(fields: [conversationId, tenantId], references: [id, tenantId], onDelete: Restrict)
+
+  @@index([tenantId, conversationId])
+  @@map("conversation_sessions")
+}
+
+model TenantUsageWindow {
+  id          String   @id @default(uuid())
+  tenantId    String
+  windowStart DateTime
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, windowStart])
+  @@index([tenantId, windowStart])
+  @@map("tenant_usage_windows")
+}
+
+model IpRateLimitWindow {
+  id          String   @id @default(uuid())
+  ip          String
+  windowStart DateTime
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@unique([ip, windowStart])
+  @@index([windowStart])
+  @@map("ip_rate_limit_windows")
+}

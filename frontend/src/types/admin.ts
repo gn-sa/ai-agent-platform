@@ -1,0 +1,67 @@
+export type TenantStatus = "active" | "inactive";
+export type AgentStatus = "active" | "inactive";
+
+export interface AdminTenant {
+  id: string;
+  name: string;
+  slug: string;
+  status: TenantStatus;
+  createdAt: string;
+}
+
+export interface CreateTenantInput {
+  name: string;
+  slug: string;
+  status?: TenantStatus;
+}
+
+export interface UpdateTenantInput {
+  name?: string;
+  status?: TenantStatus;
+}
+
+export interface AdminAgent {
+  id: string;
+  tenantId: string;
+  name: string;
+  instructions: string;
+  model: string;
+  allowedTools: string[];
+  status: AgentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateAgentInput {
+  name: string;
+  instructions: string;
+  model: string;
+  allowedTools?: string[];
+  status?: AgentStatus;
+}
+
+export interface UpdateAgentInput {
+  name?: string;
+  instructions?: string;
+  model?: string;
+  allowedTools?: string[];
+  status?: AgentStatus;
+}
+
+export interface AdminModelCatalogItem {
+  id: string;
+  provider: string;
+  available: boolean;
+}
+
+export interface AdminToolCatalogItem {
+  name: string;
+  description: string;
+  parametersSchema: Record<string, unknown>;
+}
+
+export type ToolCatalogItem = AdminToolCatalogItem;
+
+export interface AdminAuthResponse {
+  authenticated: boolean;
+}

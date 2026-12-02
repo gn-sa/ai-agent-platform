@@ -1,0 +1,121 @@
+import { createApp, type AppDependencies } from "./app.js";
+import { env } from "./config/env.js";
+import { createPrismaClient, type PrismaDatabaseConnection } from "./infra/db/prisma.js";
+import { AgentService } from "./modules/agents/agent.service.js";
+import { PrismaAgentRepository } from "./modules/agents/prisma-agent.repository.js";
+import { AgentEngineService } from "./modules/ai/agent-engine.service.js";
+import { AIService } from "./modules/ai/ai.service.js";
+import { GeminiProvider } from "./modules/ai/providers/gemini.provider.js";
+import { OpenAIProvider } from "./modules/ai/providers/openai.provider.js";
+import { PrismaTenantQuotaLimiter } from "./modules/ai/tenant-quota.limiter.js";
+import { PostgresConversationLockManager } from "./modules/conversations/conversation-lock.js";
+import { ConversationSessionService } from "./modules/conversations/conversation-session.service.js";
+import { ConversationService } from "./modules/conversations/conversation.service.js";
+import { PrismaConversationMessageRepository } from "./modules/conversations/prisma-conversation-message.repository.js";
+import { PrismaConversationSessionRepository } from "./modules/conversations/prisma-conversation-session.repository.js";
+import { PrismaConversationRepository } from "./modules/conversations/prisma-conversation.repository.js";
+import { PrismaTenantRepository } from "./modules/tenants/prisma-tenant.repository.js";
+import { TenantService } from "./modules/tenants/tenant.service.js";
+import { getCurrentTimeTool } from "./modules/tools/examples/get-current-time.tool.js";
+import { ToolRegistry } from "./modules/tools/tool.registry.js";
+import { ToolService } from "./modules/tools/tool.service.js";
+import { PrismaIpRateLimiter } from "./shared/http/rate-limit.js";
+
+function createDatabaseDependencies(
+  connection: PrismaDatabaseConnection
+): Partial<AppDependencies> {
+  const tenantRepository = new PrismaTenantRepository(connection.prisma);
+  const tenantService = new TenantService(tenantRepository);
+  const toolRegistry = new ToolRegistry();
+  toolRegistry.register(getCurrentTimeTool);
+  const agentRepository = new PrismaAgentRepository(connection.prisma);
+  const agentService = new AgentService(agentRepository, tenantService, toolRegistry);
+  const conversationRepository = new PrismaConversationRepository(connection.prisma);
+  const messageRepository = new PrismaConversationMessageRepository(connection.prisma);
+  const conversationService = new ConversationService(
+    conversationRepository,
+    messageRepository,
+    tenantService,
+    agentService
+  );
+  const sessionRepository = new PrismaConversationSessionRepository(connection.prisma);
+  const sessionService = new ConversationSessionService(sessionRepository, {
+    ttlSeconds: env.VISITOR_SESSION_TTL_SECONDS
+  });
+  const lockManager = new PostgresConversationLockManager(connection.pool);
+  const chatRateLimiter = new PrismaIpRateLimiter(connection.prisma, {
+    maxRequests: env.CHAT_RATE_LIMIT_MAX,
+    windowSeconds: env.CHAT_RATE_LIMIT_WINDOW_SECONDS
+  });
+  const tenantQuotaLimiter = new PrismaTenantQuotaLimiter(connection.prisma, {
+    maxRequests: env.TENANT_QUOTA_MAX_REQUESTS,
+    windowSeconds: env.TENANT_QUOTA_WINDOW_SECONDS
+  });
+  const toolService = new ToolService(toolRegistry, conversationService, agentService);
+  const aiService = new AIService([
+    new GeminiProvider({ apiKey: env.GEMINI_API_KEY }),
+    new OpenAIProvider({ apiKey: env.OPENAI_API_KEY })
+  ]);
+  const agentEngineService = new AgentEngineService(
+    aiService,
+    tenantService,
+    agentService,
+    conversationService,
+    toolRegistry,
+    toolService,
+    { tenantQuotaLimiter }
+  );
+
+  return {
+    tenantService,
+    agentService,
+    conversationService,
+    agentEngineService,
+    sessionService,
+    lockManager,
+    chatRateLimiter,
+    toolRegistry,
+    aiService
+  };
+}
+
+async function start() {
+  const databaseUrl = env.DATABASE_URL?.trim();
+  const connection = databaseUrl ? createPrismaClient(databaseUrl) : null;
+  const dependencies = connection ? createDatabaseDependencies(connection) : undefined;
+  const app = createApp({
+    ...(dependencies ?? {}),
+    adminApiKey: env.ADMIN_API_KEY,
+    nodeEnv: env.NODE_ENV,
+    openAiApiKey: env.OPENAI_API_KEY,
+    geminiApiKey: env.GEMINI_API_KEY,
+    trustProxy: env.TRUST_PROXY,
+    corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS
+  });
+
+  const shutdown = async () => {
+    await app.close();
+    if (connection) {
+      await connection.disconnect();
+    }
+    process.exit(0);
+  };
+
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+
+  try {
+    await app.listen({
+      port: env.PORT,
+      host: env.HOST
+    });
+  } catch (error) {
+    app.log.error(error);
+    if (connection) {
+      await connection.disconnect();
+    }
+    process.exit(1);
+  }
+}
+
+start();

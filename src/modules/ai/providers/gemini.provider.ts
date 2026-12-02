@@ -1,0 +1,255 @@
+import { randomUUID } from "node:crypto";
+import {
+  GoogleGenAI,
+  type Content,
+  type FunctionDeclaration
+} from "@google/genai";
+import { AIProviderError } from "../ai.errors.js";
+import type {
+  AIConversationItem,
+  AIGenerateRequest,
+  AIGenerateResponse,
+  AIProvider,
+  AIToolCall,
+  AIUsage
+} from "../ai.types.js";
+
+export interface GeminiProviderOptions {
+  apiKey?: string | undefined;
+  client?: GoogleGenAI;
+}
+
+export class GeminiProvider implements AIProvider {
+  readonly name = "gemini" as const;
+  private readonly client: GoogleGenAI | null;
+
+  constructor(options: GeminiProviderOptions = {}) {
+    if (options.client) {
+      this.client = options.client;
+    } else if (options.apiKey && options.apiKey.trim().length > 0) {
+      this.client = new GoogleGenAI({ apiKey: options.apiKey.trim() });
+    } else {
+      this.client = null;
+    }
+  }
+
+  isAvailable(): boolean {
+    return this.client !== null;
+  }
+
+  supportsModel(model: string): boolean {
+    const normalized = model.trim().toLowerCase();
+    // Gemini 2.5 / 2.0 / 1.5 suportados; Gemini 3 excluído até suportar thought_signature.
+    return (
+      normalized.startsWith("gemini-2.5-") ||
+      normalized.startsWith("gemini-2.0-") ||
+      normalized.startsWith("gemini-1.5-")
+    );
+  }
+
+  async generate(request: AIGenerateRequest): Promise<AIGenerateResponse> {
+    if (!this.client) {
+      throw new AIProviderError(
+        this.name,
+        "AUTHENTICATION_ERROR",
+        false,
+        "Gemini provider is not configured"
+      );
+    }
+
+    const contents = this.mapItemsToContents(request.items);
+    const functionDeclarations: FunctionDeclaration[] | undefined = request.tools?.map(
+      (tool) => ({
+        name: tool.name,
+        description: tool.description,
+        parametersJsonSchema: tool.parameters
+      })
+    );
+
+    try {
+      const response = await this.client.models.generateContent({
+        model: request.model,
+        contents,
+        config: {
+          systemInstruction: request.instructions,
+          ...(functionDeclarations && functionDeclarations.length > 0
+            ? { tools: [{ functionDeclarations }] }
+            : {})
+        }
+      });
+
+      const toolCalls: AIToolCall[] = (response.functionCalls ?? []).map((call) => ({
+        callId: call.id ?? randomUUID(),
+        name: call.name ?? "",
+        rawArguments: JSON.stringify(call.args ?? {})
+      }));
+
+      const usageMeta = response.usageMetadata;
+      const usage: AIUsage | undefined = usageMeta
+        ? {
+            ...(usageMeta.promptTokenCount !== undefined
+              ? { inputTokens: usageMeta.promptTokenCount }
+              : {}),
+            ...(usageMeta.candidatesTokenCount !== undefined
+              ? { outputTokens: usageMeta.candidatesTokenCount }
+              : {}),
+            ...(usageMeta.totalTokenCount !== undefined
+              ? { totalTokens: usageMeta.totalTokenCount }
+              : {})
+          }
+        : undefined;
+
+      return {
+        provider: this.name,
+        model: request.model,
+        outputText: response.text ?? "",
+        toolCalls,
+        ...(usage ? { usage } : {})
+      };
+    } catch (error) {
+      throw this.mapError(error);
+    }
+  }
+
+  private mapItemsToContents(items: AIConversationItem[]): Content[] {
+    const contents: Content[] = [];
+
+    for (const item of items) {
+      if (item.role === "user") {
+        contents.push({
+          role: "user",
+          parts: [{ text: item.content }]
+        });
+        continue;
+      }
+
+      if (item.role === "assistant") {
+        contents.push({
+          role: "model",
+          parts: [{ text: item.content }]
+        });
+        continue;
+      }
+
+      if (item.role === "assistant_tool_calls") {
+        contents.push({
+          role: "model",
+          parts: item.toolCalls.map((call) => ({
+            functionCall: {
+              name: call.name,
+              args: this.safeParseObject(call.rawArguments)
+            }
+          }))
+        });
+        continue;
+      }
+
+      contents.push({
+        role: "user",
+        parts: [
+          {
+            functionResponse: {
+              name: item.name,
+              response: this.normalizeToolResponse(item.output)
+            }
+          }
+        ]
+      });
+    }
+
+    return contents;
+  }
+
+  private safeParseObject(rawJson: string): Record<string, unknown> {
+    try {
+      const parsed: unknown = JSON.parse(rawJson || "{}");
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+      return { value: parsed };
+    } catch {
+      return {};
+    }
+  }
+
+  private normalizeToolResponse(output: string): Record<string, unknown> {
+    try {
+      const parsed: unknown = JSON.parse(output);
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+      return { result: parsed };
+    } catch {
+      return { result: output };
+    }
+  }
+
+  private mapError(error: unknown): AIProviderError {
+    if (error instanceof AIProviderError) {
+      return error;
+    }
+
+    const status =
+      typeof error === "object" && error !== null && "status" in error
+        ? (error as { status?: unknown }).status
+        : undefined;
+    const message = error instanceof Error ? error.message : "Gemini request failed";
+
+    if (status === 401 || status === 403) {
+      return new AIProviderError(
+        this.name,
+        "AUTHENTICATION_ERROR",
+        false,
+        "Gemini authentication failed",
+        error
+      );
+    }
+
+    if (status === 400 || status === 404 || status === 422) {
+      return new AIProviderError(
+        this.name,
+        "INVALID_REQUEST",
+        false,
+        message,
+        error
+      );
+    }
+
+    if (status === 429) {
+      return new AIProviderError(
+        this.name,
+        "RATE_LIMIT_ERROR",
+        true,
+        "Gemini rate limit exceeded",
+        error
+      );
+    }
+
+    if (typeof status === "number" && status >= 500) {
+      return new AIProviderError(
+        this.name,
+        "PROVIDER_UNAVAILABLE",
+        true,
+        "Gemini service is unavailable",
+        error
+      );
+    }
+
+    if (
+      error instanceof Error &&
+      (error.name === "TypeError" ||
+        error.message.toLowerCase().includes("fetch failed") ||
+        error.message.toLowerCase().includes("network"))
+    ) {
+      return new AIProviderError(
+        this.name,
+        "PROVIDER_UNAVAILABLE",
+        true,
+        "Gemini connection failed",
+        error
+      );
+    }
+
+    return new AIProviderError(this.name, "PROVIDER_ERROR", false, message, error);
+  }
+}

@@ -1,0 +1,283 @@
+import "dotenv/config";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { AgentService } from "../../modules/agents/agent.service.js";
+import { PrismaAgentRepository } from "../../modules/agents/prisma-agent.repository.js";
+import { ConversationNotFoundError } from "../../modules/conversations/conversation.errors.js";
+import { ConversationService } from "../../modules/conversations/conversation.service.js";
+import { PrismaConversationMessageRepository } from "../../modules/conversations/prisma-conversation-message.repository.js";
+import { PrismaConversationRepository } from "../../modules/conversations/prisma-conversation.repository.js";
+import { PrismaTenantRepository } from "../../modules/tenants/prisma-tenant.repository.js";
+import { TenantAlreadyExistsError } from "../../modules/tenants/tenant.errors.js";
+import { TenantService } from "../../modules/tenants/tenant.service.js";
+import { TenantConsumptionLimitError } from "../../modules/ai/ai.errors.js";
+import { PrismaTenantQuotaLimiter } from "../../modules/ai/tenant-quota.limiter.js";
+import {
+  ConversationBusyError,
+  PostgresConversationLockManager
+} from "../../modules/conversations/conversation-lock.js";
+import { ConversationSessionService } from "../../modules/conversations/conversation-session.service.js";
+import { PrismaConversationSessionRepository } from "../../modules/conversations/prisma-conversation-session.repository.js";
+import { PrismaIpRateLimiter } from "../../shared/http/rate-limit.js";
+import { createPrismaClient, type PrismaDatabaseConnection } from "./prisma.js";
+
+function resolveTestDatabaseUrl(): string {
+  const testDatabaseUrl = process.env.TEST_DATABASE_URL?.trim();
+
+  if (!testDatabaseUrl) {
+    throw new Error(
+      "TEST_DATABASE_URL is required to run PostgreSQL integration tests. Do not reuse DATABASE_URL."
+    );
+  }
+
+  const appDatabaseUrl = process.env.DATABASE_URL?.trim();
+  if (appDatabaseUrl && testDatabaseUrl === appDatabaseUrl) {
+    throw new Error(
+      "TEST_DATABASE_URL must point to a dedicated test database, different from DATABASE_URL."
+    );
+  }
+
+  return testDatabaseUrl;
+}
+
+describe("PostgreSQL repositories integration", () => {
+  let connection: PrismaDatabaseConnection;
+  let tenantService: TenantService;
+  let agentService: AgentService;
+  let conversationService: ConversationService;
+
+  beforeAll(async () => {
+    const testDatabaseUrl = resolveTestDatabaseUrl();
+    connection = createPrismaClient(testDatabaseUrl);
+    const tenantRepo = new PrismaTenantRepository(connection.prisma);
+    const agentRepo = new PrismaAgentRepository(connection.prisma);
+    const conversationRepo = new PrismaConversationRepository(connection.prisma);
+    const messageRepo = new PrismaConversationMessageRepository(connection.prisma);
+
+    tenantService = new TenantService(tenantRepo);
+    agentService = new AgentService(agentRepo, tenantService);
+    conversationService = new ConversationService(
+      conversationRepo,
+      messageRepo,
+      tenantService,
+      agentService
+    );
+  });
+
+  beforeEach(async () => {
+    await connection.prisma.conversationSession.deleteMany();
+    await connection.prisma.tenantUsageWindow.deleteMany();
+    await connection.prisma.ipRateLimitWindow.deleteMany();
+    await connection.prisma.conversationMessage.deleteMany();
+    await connection.prisma.conversation.deleteMany();
+    await connection.prisma.agent.deleteMany();
+    await connection.prisma.tenant.deleteMany();
+  });
+
+  afterAll(async () => {
+    if (connection) {
+      await connection.disconnect();
+    }
+  });
+
+  it("should create and query tenants and enforce unique slug", async () => {
+    const tenant = await tenantService.createTenant({
+      name: "Acme PG",
+      slug: "acme-pg"
+    });
+
+    await expect(tenantService.resolveById(tenant.id)).resolves.toMatchObject({
+      id: tenant.id,
+      slug: "acme-pg"
+    });
+    await expect(tenantService.resolveBySlug("acme-pg")).resolves.toMatchObject({
+      id: tenant.id
+    });
+
+    await expect(
+      tenantService.createTenant({ name: "Dup", slug: "acme-pg" })
+    ).rejects.toThrow(TenantAlreadyExistsError);
+  });
+
+  it("should list tenants ordered by createdAt desc and update tenant partially in PostgreSQL", async () => {
+    const tenantRepo = new PrismaTenantRepository(connection.prisma);
+
+    const first = await tenantRepo.create({
+      name: "First PG",
+      slug: "first-pg"
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    const second = await tenantRepo.create({
+      name: "Second PG",
+      slug: "second-pg"
+    });
+
+    const listed = await tenantRepo.findAll();
+    expect(listed.map((t) => t.id)).toEqual([second.id, first.id]);
+
+    const updated = await tenantRepo.update(first.id, {
+      name: "First PG Updated",
+      status: "inactive"
+    });
+    expect(updated).toMatchObject({
+      id: first.id,
+      name: "First PG Updated",
+      slug: "first-pg",
+      status: "inactive"
+    });
+
+    const missing = await tenantRepo.update("00000000-0000-4000-8000-000000000000", {
+      name: "Non Existent"
+    });
+    expect(missing).toBeNull();
+  });
+
+  it("should create, query and update agents preserving allowedTools", async () => {
+    const tenant = await tenantService.createTenant({
+      name: "Acme PG",
+      slug: "acme-pg"
+    });
+
+    const agent = await agentService.createAgent({
+      tenantId: tenant.id,
+      name: "PG Bot",
+      instructions: "Help.",
+      model: "gpt-4o-mini",
+      allowedTools: ["get_current_time"]
+    });
+
+    expect(agent.allowedTools).toEqual(["get_current_time"]);
+
+    const updated = await agentService.updateAgent(tenant.id, agent.id, {
+      name: "PG Bot v2",
+      allowedTools: []
+    });
+
+    expect(updated.name).toBe("PG Bot v2");
+    expect(updated.allowedTools).toEqual([]);
+  });
+
+  it("should create conversations and messages in chronological order, close conversations, and isolate tenants", async () => {
+    const tenantA = await tenantService.createTenant({
+      name: "Tenant A",
+      slug: "tenant-a"
+    });
+    const tenantB = await tenantService.createTenant({
+      name: "Tenant B",
+      slug: "tenant-b"
+    });
+
+    const agentA = await agentService.createAgent({
+      tenantId: tenantA.id,
+      name: "Agent A",
+      instructions: "Help A.",
+      model: "gpt-4o-mini"
+    });
+
+    const convA = await conversationService.createConversation({
+      tenantId: tenantA.id,
+      agentId: agentA.id,
+      channel: "web"
+    });
+
+    const m1 = await conversationService.addMessage({
+      tenantId: tenantA.id,
+      conversationId: convA.id,
+      role: "user",
+      content: "Olá"
+    });
+    const m2 = await conversationService.addMessage({
+      tenantId: tenantA.id,
+      conversationId: convA.id,
+      role: "assistant",
+      content: "Oi!"
+    });
+
+    const messages = await conversationService.getMessages(tenantA.id, convA.id);
+    expect(messages.map((m) => m.id)).toEqual([m1.id, m2.id]);
+
+    // Isolamento entre tenants
+    await expect(
+      conversationService.getMessages(tenantB.id, convA.id)
+    ).rejects.toThrow(ConversationNotFoundError);
+
+    // Integridade relacional no banco (impedir conversa de Tenant B apontando para Agent A)
+    await expect(
+      connection.prisma.conversation.create({
+        data: {
+          tenantId: tenantB.id,
+          agentId: agentA.id,
+          channel: "web"
+        }
+      })
+    ).rejects.toThrow();
+
+    const closed = await conversationService.closeConversation(tenantA.id, convA.id);
+    expect(closed.status).toBe("closed");
+  });
+
+  it("should enforce persistent atomic tenant quota, IP rate limit, hashed visitor sessions, and Postgres advisory locks", async () => {
+    const tenantA = await tenantService.createTenant({
+      name: "Quota Tenant A",
+      slug: "quota-tenant-a"
+    });
+    const agentA = await agentService.createAgent({
+      tenantId: tenantA.id,
+      name: "Agent A",
+      instructions: "Help A.",
+      model: "gpt-4o-mini"
+    });
+    const convA = await conversationService.createConversation({
+      tenantId: tenantA.id,
+      agentId: agentA.id,
+      channel: "web"
+    });
+
+    // 1. Tenant quota persistida no PostgreSQL (sobrevive a nova instância e chamadas simultâneas)
+    const quotaLimiter1 = new PrismaTenantQuotaLimiter(connection.prisma, {
+      maxRequests: 2,
+      windowSeconds: 3600
+    });
+    await Promise.all([
+      quotaLimiter1.consume(tenantA.id),
+      quotaLimiter1.consume(tenantA.id)
+    ]);
+
+    const quotaLimiter2 = new PrismaTenantQuotaLimiter(connection.prisma, {
+      maxRequests: 2,
+      windowSeconds: 3600
+    });
+    await expect(quotaLimiter2.consume(tenantA.id)).rejects.toThrow(
+      TenantConsumptionLimitError
+    );
+
+    // 2. IP rate limiter no PostgreSQL
+    const ipLimiter = new PrismaIpRateLimiter(connection.prisma, {
+      maxRequests: 1,
+      windowSeconds: 60
+    });
+    expect((await ipLimiter.consume("10.0.0.1")).allowed).toBe(true);
+    expect((await ipLimiter.consume("10.0.0.1")).allowed).toBe(false);
+
+    // 3. Sessão de visitante armazenada apenas como hash no PostgreSQL
+    const sessionRepo = new PrismaConversationSessionRepository(connection.prisma);
+    const sessionService = new ConversationSessionService(sessionRepo);
+    const createdSession = await sessionService.createSession(tenantA.id, convA.id);
+
+    const dbSession = await connection.prisma.conversationSession.findFirst({
+      where: { conversationId: convA.id }
+    });
+    expect(dbSession).not.toBeNull();
+    expect(dbSession?.tokenHash).not.toBe(createdSession.sessionToken);
+    await expect(
+      sessionService.validateSession(tenantA.id, convA.id, createdSession.sessionToken)
+    ).resolves.toBeUndefined();
+
+    // 4. Advisory lock no PostgreSQL entre conexões do Pool
+    const lockManager = new PostgresConversationLockManager(connection.pool);
+    const release = await lockManager.acquire(convA.id);
+    await expect(lockManager.acquire(convA.id)).rejects.toThrow(ConversationBusyError);
+    await release();
+    const releaseAgain = await lockManager.acquire(convA.id);
+    await releaseAgain();
+  });
+});

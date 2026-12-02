@@ -1,0 +1,79 @@
+import Link from "next/link";
+import { AgentConfigForm } from "@/components/admin/AgentConfigForm";
+import { TenantSettingsForm } from "@/components/admin/TenantSettingsForm";
+import {
+  fetchAdminTenantDetailData,
+  requireAdminServerSession
+} from "@/lib/admin-backend";
+
+export const dynamic = "force-dynamic";
+
+interface AdminTenantDetailPageProps {
+  params: Promise<{ tenantId: string }>;
+}
+
+export default async function AdminTenantDetailPage({
+  params
+}: AdminTenantDetailPageProps) {
+  await requireAdminServerSession();
+  const { tenantId } = await params;
+  const data = await fetchAdminTenantDetailData(tenantId);
+
+  if (data.notFound) {
+    return (
+      <div className="admin-container">
+        <section className="admin-card">
+          <h1 className="admin-page-title">Tenant não encontrado</h1>
+          <p className="admin-page-subtitle">
+            O identificador informado é inválido ou não corresponde a nenhum tenant cadastrado.
+          </p>
+          <div>
+            <Link href="/admin/tenants" className="admin-link">
+              Voltar para Tenants
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  if (data.backendError || !data.tenant) {
+    return (
+      <div className="admin-container">
+        <div className="admin-alert admin-alert-error" role="alert">
+          {data.backendError ?? "Não foi possível carregar os dados do tenant."}
+        </div>
+        <div>
+          <Link href="/admin/tenants" className="admin-link">
+            Voltar para Tenants
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="admin-container">
+      <div className="admin-page-header">
+        <div className="admin-breadcrumb">
+          <Link href="/admin/tenants" className="admin-link">
+            ← Voltar para Tenants
+          </Link>
+        </div>
+        <h1 className="admin-page-title">{data.tenant.name}</h1>
+        <p className="admin-page-subtitle">
+          Gerencie as configurações do tenant e do agente vinculado.
+        </p>
+      </div>
+
+      <TenantSettingsForm tenant={data.tenant} />
+
+      <AgentConfigForm
+        tenantId={data.tenant.id}
+        initialAgent={data.agent}
+        models={data.models}
+        tools={data.tools}
+      />
+    </div>
+  );
+}

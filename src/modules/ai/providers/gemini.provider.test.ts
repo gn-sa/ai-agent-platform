@@ -1,0 +1,245 @@
+import type { GoogleGenAI } from "@google/genai";
+import { describe, expect, it, vi } from "vitest";
+import { GeminiProvider } from "./gemini.provider.js";
+
+describe("GeminiProvider", () => {
+  it("should report availability based on API key or injected client", () => {
+    expect(new GeminiProvider().isAvailable()).toBe(false);
+    expect(new GeminiProvider({ apiKey: "   " }).isAvailable()).toBe(false);
+    expect(new GeminiProvider({ apiKey: "test-gemini-key" }).isAvailable()).toBe(true);
+  });
+
+  it("should declare compatibility with Gemini 2.5/2.0/1.5 and exclude Gemini 3 and OpenAI models", () => {
+    const provider = new GeminiProvider({ apiKey: "test-key" });
+
+    expect(provider.supportsModel("gemini-2.5-flash")).toBe(true);
+    expect(provider.supportsModel("gemini-2.5-pro")).toBe(true);
+    expect(provider.supportsModel("gemini-2.0-flash")).toBe(true);
+    expect(provider.supportsModel("gemini-1.5-pro")).toBe(true);
+
+    expect(provider.supportsModel("gemini-3-flash-preview")).toBe(false);
+    expect(provider.supportsModel("gpt-4o-mini")).toBe(false);
+  });
+
+  it("should generate text with systemInstruction and conversation history", async () => {
+    const generateContentMock = vi.fn().mockResolvedValue({
+      text: "Claro, posso ajudar!",
+      functionCalls: undefined,
+      usageMetadata: {
+        promptTokenCount: 15,
+        candidatesTokenCount: 6,
+        totalTokenCount: 21
+      }
+    });
+
+    const mockClient = {
+      models: { generateContent: generateContentMock }
+    } as unknown as GoogleGenAI;
+
+    const provider = new GeminiProvider({ client: mockClient });
+
+    const response = await provider.generate({
+      model: "gemini-2.5-flash",
+      instructions: "Seja cordial.",
+      items: [
+        { role: "user", content: "Oi" },
+        { role: "assistant", content: "Olá!" },
+        { role: "user", content: "Pode me ajudar?" }
+      ]
+    });
+
+    expect(response).toEqual({
+      provider: "gemini",
+      model: "gemini-2.5-flash",
+      outputText: "Claro, posso ajudar!",
+      toolCalls: [],
+      usage: {
+        inputTokens: 15,
+        outputTokens: 6,
+        totalTokens: 21
+      }
+    });
+
+    expect(generateContentMock).toHaveBeenCalledWith({
+      model: "gemini-2.5-flash",
+      contents: [
+        { role: "user", parts: [{ text: "Oi" }] },
+        { role: "model", parts: [{ text: "Olá!" }] },
+        { role: "user", parts: [{ text: "Pode me ajudar?" }] }
+      ],
+      config: {
+        systemInstruction: "Seja cordial."
+      }
+    });
+  });
+
+  it("should pass functionDeclarations, extract functionCalls, and send functionResponse", async () => {
+    const generateContentMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        text: undefined,
+        functionCalls: [
+          {
+            id: "call_gem_1",
+            name: "get_current_time",
+            args: { format: "iso" }
+          }
+        ]
+      })
+      .mockResolvedValueOnce({
+        text: "Agora são 17:40.",
+        functionCalls: []
+      });
+
+    const mockClient = {
+      models: { generateContent: generateContentMock }
+    } as unknown as GoogleGenAI;
+
+    const provider = new GeminiProvider({ client: mockClient });
+
+    const tools = [
+      {
+        name: "get_current_time",
+        description: "Returns current time.",
+        parameters: { type: "object", properties: { format: { type: "string" } } }
+      }
+    ];
+
+    const first = await provider.generate({
+      model: "gemini-2.5-flash",
+      instructions: "Use tools when needed.",
+      items: [{ role: "user", content: "Que horas são?" }],
+      tools
+    });
+
+    expect(first.outputText).toBe("");
+    expect(first.toolCalls).toEqual([
+      {
+        callId: "call_gem_1",
+        name: "get_current_time",
+        rawArguments: '{"format":"iso"}'
+      }
+    ]);
+
+    expect(generateContentMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        config: {
+          systemInstruction: "Use tools when needed.",
+          tools: [
+            {
+              functionDeclarations: [
+                {
+                  name: "get_current_time",
+                  description: "Returns current time.",
+                  parametersJsonSchema: tools[0]!.parameters
+                }
+              ]
+            }
+          ]
+        }
+      })
+    );
+
+    const second = await provider.generate({
+      model: "gemini-2.5-flash",
+      instructions: "Use tools when needed.",
+      items: [
+        { role: "user", content: "Que horas são?" },
+        { role: "assistant_tool_calls", toolCalls: first.toolCalls },
+        {
+          role: "tool_result",
+          callId: "call_gem_1",
+          name: "get_current_time",
+          output: '{"value":"2026-12-01T17:40:00Z"}'
+        }
+      ],
+      tools
+    });
+
+    expect(second.outputText).toBe("Agora são 17:40.");
+    expect(generateContentMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        contents: [
+          { role: "user", parts: [{ text: "Que horas são?" }] },
+          {
+            role: "model",
+            parts: [
+              {
+                functionCall: {
+                  name: "get_current_time",
+                  args: { format: "iso" }
+                }
+              }
+            ]
+          },
+          {
+            role: "user",
+            parts: [
+              {
+                functionResponse: {
+                  name: "get_current_time",
+                  response: { value: "2026-12-01T17:40:00Z" }
+                }
+              }
+            ]
+          }
+        ]
+      })
+    );
+  });
+
+  it("should map HTTP errors 401, 403, 400, 404, 429 and 5xx properly", async () => {
+    const generateContentMock = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 401, message: "Unauthorized" })
+      .mockRejectedValueOnce({ status: 403, message: "Forbidden" })
+      .mockRejectedValueOnce({ status: 400, message: "Bad request" })
+      .mockRejectedValueOnce({ status: 404, message: "Model not found" })
+      .mockRejectedValueOnce({ status: 429, message: "Too many requests" })
+      .mockRejectedValueOnce({ status: 503, message: "Service unavailable" });
+
+    const mockClient = {
+      models: { generateContent: generateContentMock }
+    } as unknown as GoogleGenAI;
+
+    const provider = new GeminiProvider({ client: mockClient });
+    const req = {
+      model: "gemini-2.5-flash",
+      instructions: "Help",
+      items: [{ role: "user" as const, content: "Oi" }]
+    };
+
+    await expect(provider.generate(req)).rejects.toMatchObject({
+      provider: "gemini",
+      code: "AUTHENTICATION_ERROR",
+      recoverable: false
+    });
+    await expect(provider.generate(req)).rejects.toMatchObject({
+      provider: "gemini",
+      code: "AUTHENTICATION_ERROR",
+      recoverable: false
+    });
+    await expect(provider.generate(req)).rejects.toMatchObject({
+      provider: "gemini",
+      code: "INVALID_REQUEST",
+      recoverable: false
+    });
+    await expect(provider.generate(req)).rejects.toMatchObject({
+      provider: "gemini",
+      code: "INVALID_REQUEST",
+      recoverable: false
+    });
+    await expect(provider.generate(req)).rejects.toMatchObject({
+      provider: "gemini",
+      code: "RATE_LIMIT_ERROR",
+      recoverable: true
+    });
+    await expect(provider.generate(req)).rejects.toMatchObject({
+      provider: "gemini",
+      code: "PROVIDER_UNAVAILABLE",
+      recoverable: true
+    });
+  });
+});

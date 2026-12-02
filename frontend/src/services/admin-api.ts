@@ -1,0 +1,217 @@
+import type {
+  AdminAgent,
+  AdminAuthResponse,
+  AdminModelCatalogItem,
+  AdminTenant,
+  AdminToolCatalogItem,
+  CreateAgentInput,
+  CreateTenantInput,
+  UpdateAgentInput,
+  UpdateTenantInput
+} from "@/types/admin";
+
+export class AdminApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string
+  ) {
+    super(message);
+    this.name = "AdminApiError";
+  }
+}
+
+async function parseErrorResponse(response: Response): Promise<AdminApiError> {
+  let code = "HTTP_ERROR";
+  let fallbackMessage = "Ocorreu um erro ao se comunicar com o servidor.";
+
+  try {
+    const payload = (await response.json()) as {
+      error?: { code?: string; message?: string };
+    };
+    if (typeof payload?.error?.code === "string") {
+      code = payload.error.code;
+    }
+    if (typeof payload?.error?.message === "string") {
+      fallbackMessage = payload.error.message;
+    }
+  } catch {
+    // Ignore non-JSON error body.
+  }
+
+  switch (response.status) {
+    case 400:
+      return new AdminApiError(response.status, code, "Dados inválidos. Verifique os campos.");
+    case 401:
+      return new AdminApiError(
+        response.status,
+        code,
+        "Credencial inválida ou sessão expirada."
+      );
+    case 404:
+      return new AdminApiError(response.status, code, "Registro não encontrado.");
+    case 409:
+      return new AdminApiError(
+        response.status,
+        code,
+        "Já existe um registro com este identificador."
+      );
+    case 502:
+      return new AdminApiError(
+        response.status,
+        code,
+        "Não foi possível conectar ao backend da plataforma."
+      );
+    case 503:
+      return new AdminApiError(
+        response.status,
+        code,
+        "Autenticação administrativa não configurada no servidor."
+      );
+    default:
+      return new AdminApiError(response.status, code, fallbackMessage);
+  }
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: {
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(init?.headers ?? {})
+      }
+    });
+  } catch {
+    throw new AdminApiError(
+      0,
+      "NETWORK_ERROR",
+      "Não foi possível conectar ao servidor. Verifique sua conexão."
+    );
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as T;
+}
+
+export async function loginAdmin(apiKey: string): Promise<AdminAuthResponse> {
+  return requestJson<AdminAuthResponse>("/api/admin-auth/login", {
+    method: "POST",
+    body: JSON.stringify({ apiKey })
+  });
+}
+
+export async function logoutAdmin(): Promise<AdminAuthResponse> {
+  return requestJson<AdminAuthResponse>("/api/admin-auth/logout", {
+    method: "POST"
+  });
+}
+
+export async function getAdminSession(): Promise<AdminAuthResponse> {
+  return requestJson<AdminAuthResponse>("/api/admin-auth/session", {
+    method: "GET"
+  });
+}
+
+export async function listTenants(): Promise<AdminTenant[]> {
+  const payload = await requestJson<{ data: AdminTenant[] }>("/api/admin/tenants", {
+    method: "GET"
+  });
+  return payload.data;
+}
+
+export async function createTenant(input: CreateTenantInput): Promise<AdminTenant> {
+  const payload = await requestJson<{ data: AdminTenant }>("/api/admin/tenants", {
+    method: "POST",
+    body: JSON.stringify(input)
+  });
+  return payload.data;
+}
+
+export async function getTenant(tenantId: string): Promise<AdminTenant> {
+  const payload = await requestJson<{ data: AdminTenant }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}`,
+    { method: "GET" }
+  );
+  return payload.data;
+}
+
+export async function updateTenant(
+  tenantId: string,
+  input: UpdateTenantInput
+): Promise<AdminTenant> {
+  const payload = await requestJson<{ data: AdminTenant }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input)
+    }
+  );
+  return payload.data;
+}
+
+export async function getTenantAgent(tenantId: string): Promise<AdminAgent | null> {
+  try {
+    const payload = await requestJson<{ data: AdminAgent }>(
+      `/api/admin/tenants/${encodeURIComponent(tenantId)}/agents`,
+      { method: "GET" }
+    );
+    return payload.data;
+  } catch (error) {
+    if (error instanceof AdminApiError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export async function createAgent(
+  tenantId: string,
+  input: CreateAgentInput
+): Promise<AdminAgent> {
+  const payload = await requestJson<{ data: AdminAgent }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/agents`,
+    {
+      method: "POST",
+      body: JSON.stringify(input)
+    }
+  );
+  return payload.data;
+}
+
+export async function updateAgent(
+  tenantId: string,
+  agentId: string,
+  input: UpdateAgentInput
+): Promise<AdminAgent> {
+  const payload = await requestJson<{ data: AdminAgent }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input)
+    }
+  );
+  return payload.data;
+}
+
+export async function listModels(): Promise<AdminModelCatalogItem[]> {
+  const payload = await requestJson<{ data: AdminModelCatalogItem[] }>("/api/admin/models", {
+    method: "GET"
+  });
+  return payload.data;
+}
+
+export async function listTools(): Promise<AdminToolCatalogItem[]> {
+  const payload = await requestJson<{ data: AdminToolCatalogItem[] }>("/api/admin/tools", {
+    method: "GET"
+  });
+  return payload.data;
+}
+
+export const listAdminTenants = listTenants;
+export const listAdminModels = listModels;
+export const listAdminTools = listTools;
