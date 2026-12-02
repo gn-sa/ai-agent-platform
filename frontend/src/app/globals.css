@@ -250,6 +250,41 @@ body {
   }
 }
 
+.chat-page-embedded {
+  padding: 0;
+  min-height: 100dvh;
+}
+
+.chat-card-embedded {
+  max-width: none;
+  height: 100dvh;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-close-button {
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.chat-close-button:hover {
+  background-color: #f3f4f6;
+  color: #111827;
+}
+
 /* Admin Panel */
 
 .admin-shell {
@@ -903,4 +938,18 @@ body {
   color: #111827;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.admin-snippet-code {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background-color: #111827;
+  color: #f9fafb;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
 }

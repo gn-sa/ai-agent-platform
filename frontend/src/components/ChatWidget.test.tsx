@@ -268,4 +268,31 @@ describe("ChatWidget", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("should render close button when isEmbedded is true and postMessage to parent window", () => {
+    const postMessageSpy = vi.fn();
+    const originalParent = window.parent;
+    Object.defineProperty(window, "parent", {
+      value: { postMessage: postMessageSpy },
+      configurable: true
+    });
+
+    try {
+      render(<ChatWidget tenantSlug="mao-de-cera" isEmbedded />);
+
+      const closeButton = screen.getByRole("button", { name: "Fechar chat" });
+      expect(closeButton).toBeInTheDocument();
+
+      fireEvent.click(closeButton);
+      expect(postMessageSpy).toHaveBeenCalledWith(
+        { type: "ai-agent-widget:close" },
+        "*"
+      );
+    } finally {
+      Object.defineProperty(window, "parent", {
+        value: originalParent,
+        configurable: true
+      });
+    }
+  });
 });

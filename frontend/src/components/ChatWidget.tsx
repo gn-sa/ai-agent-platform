@@ -6,9 +6,10 @@ import { useChat } from "@/hooks/useChat";
 
 interface ChatWidgetProps {
   tenantSlug: string;
+  isEmbedded?: boolean;
 }
 
-export function ChatWidget({ tenantSlug }: ChatWidgetProps) {
+export function ChatWidget({ tenantSlug, isEmbedded = false }: ChatWidgetProps) {
   const {
     messages,
     isLoadingHistory,
@@ -20,22 +21,43 @@ export function ChatWidget({ tenantSlug }: ChatWidgetProps) {
     startNewConversation
   } = useChat(tenantSlug);
 
+  function handleCloseEmbed() {
+    if (typeof window !== "undefined" && window.parent !== window) {
+      window.parent.postMessage({ type: "ai-agent-widget:close" }, "*");
+    }
+  }
+
   return (
-    <main className="chat-page">
-      <section className="chat-card" aria-label="Chat de atendimento">
+    <main className={isEmbedded ? "chat-page chat-page-embedded" : "chat-page"}>
+      <section
+        className={isEmbedded ? "chat-card chat-card-embedded" : "chat-card"}
+        aria-label="Chat de atendimento"
+      >
         <header className="chat-header">
           <div>
             <h1 className="chat-title">Atendimento Virtual</h1>
             <p className="chat-subtitle">{tenantSlug}</p>
           </div>
-          <button
-            type="button"
-            className="chat-new-button"
-            onClick={startNewConversation}
-            disabled={isSending || isLoadingHistory}
-          >
-            Nova conversa
-          </button>
+          <div className="chat-header-actions">
+            <button
+              type="button"
+              className="chat-new-button"
+              onClick={startNewConversation}
+              disabled={isSending || isLoadingHistory}
+            >
+              Nova conversa
+            </button>
+            {isEmbedded ? (
+              <button
+                type="button"
+                className="chat-close-button"
+                onClick={handleCloseEmbed}
+                aria-label="Fechar chat"
+              >
+                Fechar
+              </button>
+            ) : null}
+          </div>
         </header>
 
         {error && (
