@@ -18,6 +18,7 @@ import {
 import { ConversationSessionService } from "../../modules/conversations/conversation-session.service.js";
 import { PrismaConversationSessionRepository } from "../../modules/conversations/prisma-conversation-session.repository.js";
 import { PrismaIpRateLimiter } from "../../shared/http/rate-limit.js";
+import { PrismaKnowledgeRepository } from "../../modules/knowledge/prisma-knowledge.repository.js";
 import { createPrismaClient, type PrismaDatabaseConnection } from "./prisma.js";
 
 function resolveTestDatabaseUrl(): string {
@@ -64,6 +65,8 @@ describe("PostgreSQL repositories integration", () => {
   });
 
   beforeEach(async () => {
+    await connection.prisma.knowledgeChunk.deleteMany();
+    await connection.prisma.knowledgeDocument.deleteMany();
     await connection.prisma.conversationSession.deleteMany();
     await connection.prisma.tenantUsageWindow.deleteMany();
     await connection.prisma.ipRateLimitWindow.deleteMany();
@@ -279,5 +282,49 @@ describe("PostgreSQL repositories integration", () => {
     await release();
     const releaseAgain = await lockManager.acquire(convA.id);
     await releaseAgain();
+  });
+
+  it("should persist, search and delete knowledge documents and chunks in PostgreSQL", async () => {
+    const knowledgeRepo = new PrismaKnowledgeRepository(connection.prisma);
+    const tenantA = await tenantService.createTenant({
+      name: "PG Knowledge A",
+      slug: "pg-knowledge-a"
+    });
+    const tenantB = await tenantService.createTenant({
+      name: "PG Knowledge B",
+      slug: "pg-knowledge-b"
+    });
+
+    const docA = await knowledgeRepo.createDocumentWithChunks(
+      tenantA.id,
+      {
+        title: "Preços",
+        content: "Plano mensal custa R$ 199,00 com suporte prioritário."
+      },
+      ["Plano mensal custa R$ 199,00 com suporte prioritário."]
+    );
+    expect(docA.chunkCount).toBe(1);
+
+    const listedA = await knowledgeRepo.listDocumentsByTenant(tenantA.id);
+    expect(listedA.map((d) => d.id)).toEqual([docA.id]);
+
+    const hitsA = await knowledgeRepo.searchRelevantChunks(
+      tenantA.id,
+      "Qual o valor do plano mensal?",
+      4
+    );
+    expect(hitsA).toHaveLength(1);
+    expect(hitsA[0].content).toContain("199,00");
+
+    const hitsB = await knowledgeRepo.searchRelevantChunks(
+      tenantB.id,
+      "Qual o valor do plano mensal?",
+      4
+    );
+    expect(hitsB).toEqual([]);
+
+    expect(await knowledgeRepo.deleteDocument(tenantB.id, docA.id)).toBe(false);
+    expect(await knowledgeRepo.deleteDocument(tenantA.id, docA.id)).toBe(true);
+    await expect(knowledgeRepo.listDocumentsByTenant(tenantA.id)).resolves.toEqual([]);
   });
 });

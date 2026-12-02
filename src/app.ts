@@ -19,6 +19,9 @@ import { ConversationService } from "./modules/conversations/conversation.servic
 import { InMemoryConversationMessageRepository } from "./modules/conversations/in-memory-conversation-message.repository.js";
 import { InMemoryConversationSessionRepository } from "./modules/conversations/in-memory-conversation-session.repository.js";
 import { InMemoryConversationRepository } from "./modules/conversations/in-memory-conversation.repository.js";
+import { InMemoryKnowledgeRepository } from "./modules/knowledge/in-memory-knowledge.repository.js";
+import { registerKnowledgeAdminRoutes } from "./modules/knowledge/knowledge.routes.js";
+import { KnowledgeService } from "./modules/knowledge/knowledge.service.js";
 import { InMemoryTenantRepository } from "./modules/tenants/in-memory-tenant.repository.js";
 import { registerTenantAdminRoutes } from "./modules/tenants/tenant.routes.js";
 import { TenantService } from "./modules/tenants/tenant.service.js";
@@ -44,6 +47,7 @@ export interface AppDependencies {
   chatRateLimiter: IpRateLimiter;
   toolRegistry: ToolRegistry;
   aiService?: AIService | undefined;
+  knowledgeService?: KnowledgeService | undefined;
   adminApiKey?: string | undefined;
   nodeEnv?: string | undefined;
   openAiApiKey?: string | undefined;
@@ -82,13 +86,16 @@ function createDefaultDependencies(
     new GeminiProvider({ apiKey: geminiApiKey }),
     new OpenAIProvider({ apiKey: openAiApiKey })
   ]);
+  const knowledgeRepository = new InMemoryKnowledgeRepository();
+  const knowledgeService = new KnowledgeService(knowledgeRepository, tenantService);
   const agentEngineService = new AgentEngineService(
     aiService,
     tenantService,
     agentService,
     conversationService,
     toolRegistry,
-    toolService
+    toolService,
+    { knowledgeService }
   );
 
   return {
@@ -100,7 +107,8 @@ function createDefaultDependencies(
     lockManager,
     chatRateLimiter,
     toolRegistry,
-    aiService
+    aiService,
+    knowledgeService
   };
 }
 
@@ -139,6 +147,11 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
       new GeminiProvider({ apiKey: dependencies?.geminiApiKey }),
       new OpenAIProvider({ apiKey: dependencies?.openAiApiKey })
     ]);
+  const knowledgeService =
+    dependencies?.knowledgeService ??
+    (dependencies?.tenantService
+      ? new KnowledgeService(new InMemoryKnowledgeRepository(), tenantService)
+      : defaults!.knowledgeService!);
 
   const trimmedKey = dependencies?.adminApiKey?.trim();
   const corsAllowedOrigins = dependencies?.corsAllowedOrigins ?? [];
@@ -176,7 +189,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
       callback(null, corsAllowedOrigins.includes(origin));
     },
     credentials: false,
-    methods: ["GET", "POST", "PATCH", "OPTIONS"],
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "x-admin-api-key", "x-visitor-session"]
   });
 
@@ -212,6 +225,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
       registerConversationAdminRoutes(adminApp, conversationService);
       registerToolAdminRoutes(adminApp, toolRegistry);
       registerModelAdminRoutes(adminApp, aiService);
+      registerKnowledgeAdminRoutes(adminApp, knowledgeService);
     },
     { prefix: "/api/admin" }
   );

@@ -28,16 +28,18 @@ enum MessageRole {
 }
 
 model Tenant {
-  id            String                @id @default(uuid())
-  name          String
-  slug          String                @unique
-  status        TenantStatus          @default(active)
-  createdAt     DateTime              @default(now())
-  agents        Agent[]
-  conversations Conversation[]
-  messages      ConversationMessage[]
-  sessions      ConversationSession[]
-  usageWindows  TenantUsageWindow[]
+  id                 String                @id @default(uuid())
+  name               String
+  slug               String                @unique
+  status             TenantStatus          @default(active)
+  createdAt          DateTime              @default(now())
+  agents             Agent[]
+  conversations      Conversation[]
+  messages           ConversationMessage[]
+  sessions           ConversationSession[]
+  usageWindows       TenantUsageWindow[]
+  knowledgeDocuments KnowledgeDocument[]
+  knowledgeChunks    KnowledgeChunk[]
 
   @@map("tenants")
 }
@@ -129,4 +131,35 @@ model IpRateLimitWindow {
   @@unique([ip, windowStart])
   @@index([windowStart])
   @@map("ip_rate_limit_windows")
+}
+
+model KnowledgeDocument {
+  id         String           @id @default(uuid())
+  tenantId   String
+  title      String
+  content    String           @db.Text
+  status     String           @default("active")
+  chunkCount Int              @default(0)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  chunks     KnowledgeChunk[]
+
+  @@index([tenantId, status])
+  @@map("knowledge_documents")
+}
+
+model KnowledgeChunk {
+  id         String            @id @default(uuid())
+  tenantId   String
+  documentId String
+  chunkIndex Int
+  content    String            @db.Text
+  createdAt  DateTime          @default(now())
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([documentId])
+  @@map("knowledge_chunks")
 }

@@ -86,3 +86,20 @@ export interface AdminConversationMessage {
   content: string;
   createdAt: string;
 }
+
+export interface AdminKnowledgeDocument {
+  id: string;
+  tenantId: string;
+  title: string;
+  content: string;
+  status: string;
+  chunkCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateKnowledgeDocumentInput {
+  title: string;
+  content: string;
+  status?: "active" | "inactive";
+}

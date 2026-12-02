@@ -14,6 +14,8 @@ import { ConversationService } from "./modules/conversations/conversation.servic
 import { PrismaConversationMessageRepository } from "./modules/conversations/prisma-conversation-message.repository.js";
 import { PrismaConversationSessionRepository } from "./modules/conversations/prisma-conversation-session.repository.js";
 import { PrismaConversationRepository } from "./modules/conversations/prisma-conversation.repository.js";
+import { KnowledgeService } from "./modules/knowledge/knowledge.service.js";
+import { PrismaKnowledgeRepository } from "./modules/knowledge/prisma-knowledge.repository.js";
 import { PrismaTenantRepository } from "./modules/tenants/prisma-tenant.repository.js";
 import { TenantService } from "./modules/tenants/tenant.service.js";
 import { getCurrentTimeTool } from "./modules/tools/examples/get-current-time.tool.js";
@@ -56,6 +58,8 @@ function createDatabaseDependencies(
     new GeminiProvider({ apiKey: env.GEMINI_API_KEY }),
     new OpenAIProvider({ apiKey: env.OPENAI_API_KEY })
   ]);
+  const knowledgeRepository = new PrismaKnowledgeRepository(connection.prisma);
+  const knowledgeService = new KnowledgeService(knowledgeRepository, tenantService);
   const agentEngineService = new AgentEngineService(
     aiService,
     tenantService,
@@ -63,7 +67,7 @@ function createDatabaseDependencies(
     conversationService,
     toolRegistry,
     toolService,
-    { tenantQuotaLimiter }
+    { tenantQuotaLimiter, knowledgeService }
   );
 
   return {
@@ -75,7 +79,8 @@ function createDatabaseDependencies(
     lockManager,
     chatRateLimiter,
     toolRegistry,
-    aiService
+    aiService,
+    knowledgeService
   };
 }
 

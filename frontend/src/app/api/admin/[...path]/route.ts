@@ -57,7 +57,7 @@ function isSafePathSegments(segments: string[] | undefined): segments is string[
 async function handleProxyRequest(
   request: Request,
   context: RouteContext,
-  method: "GET" | "POST" | "PATCH"
+  method: "GET" | "POST" | "PATCH" | "DELETE"
 ) {
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(ADMIN_SESSION_COOKIE_NAME)?.value;
@@ -163,4 +163,8 @@ export async function POST(request: Request, context: RouteContext) {
 
 export async function PATCH(request: Request, context: RouteContext) {
   return handleProxyRequest(request, context, "PATCH");
+}
+
+export async function DELETE(request: Request, context: RouteContext) {
+  return handleProxyRequest(request, context, "DELETE");
 }

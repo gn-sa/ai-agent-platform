@@ -111,7 +111,7 @@ describe("Admin API Key Authentication", () => {
     const agentId = randomUUID();
     const conversationId = randomUUID();
 
-    const adminEndpoints: Array<{ method: "GET" | "POST" | "PATCH"; url: string }> = [
+    const adminEndpoints: Array<{ method: "GET" | "POST" | "PATCH" | "DELETE"; url: string }> = [
       { method: "GET", url: "/api/admin/tenants" },
       { method: "POST", url: "/api/admin/tenants" },
       { method: "GET", url: `/api/admin/tenants/${tenantId}` },
@@ -139,6 +139,18 @@ describe("Admin API Key Authentication", () => {
       {
         method: "GET",
         url: "/api/admin/models"
+      },
+      {
+        method: "GET",
+        url: `/api/admin/tenants/${tenantId}/knowledge`
+      },
+      {
+        method: "POST",
+        url: `/api/admin/tenants/${tenantId}/knowledge`
+      },
+      {
+        method: "DELETE",
+        url: `/api/admin/tenants/${tenantId}/knowledge/${conversationId}`
       }
     ];
 

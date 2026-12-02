@@ -24,11 +24,13 @@ import type {
   AIToolDefinition
 } from "./ai.types.js";
 import type { TenantQuotaLimiter } from "./tenant-quota.limiter.js";
+import type { KnowledgeService } from "../knowledge/knowledge.service.js";
 
 export interface AgentEngineOptions {
   maxToolCallsPerInteraction?: number;
   maxRequestsPerTenant?: number;
   tenantQuotaLimiter?: TenantQuotaLimiter;
+  knowledgeService?: KnowledgeService;
 }
 
 export interface RunAgentTurnInput {
@@ -50,6 +52,7 @@ export class AgentEngineService {
   private readonly maxToolCallsPerInteraction: number;
   private readonly maxRequestsPerTenant: number | undefined;
   private readonly tenantQuotaLimiter: TenantQuotaLimiter | undefined;
+  private readonly knowledgeService: KnowledgeService | undefined;
   private readonly tenantRequestCounts = new Map<string, number>();
 
   constructor(
@@ -65,6 +68,7 @@ export class AgentEngineService {
       options.maxToolCallsPerInteraction ?? DEFAULT_MAX_TOOL_CALLS;
     this.maxRequestsPerTenant = options.maxRequestsPerTenant;
     this.tenantQuotaLimiter = options.tenantQuotaLimiter;
+    this.knowledgeService = options.knowledgeService;
   }
 
   async runTurn(input: RunAgentTurnInput): Promise<RunAgentTurnResult> {
@@ -104,6 +108,21 @@ export class AgentEngineService {
     });
 
     const tools = this.buildAuthorizedTools(agent.allowedTools);
+    const retrievedChunks = this.knowledgeService
+      ? await this.knowledgeService.retrieveContextForMessage(
+          tenant.id,
+          input.userMessage,
+          4
+        )
+      : [];
+
+    const effectiveInstructions =
+      retrievedChunks.length > 0
+        ? `${agent.instructions}\n\nBase de Conhecimento da Empresa (use estas informações como fonte prioritária para responder sobre produtos, preços, políticas e horários; não invente dados ausentes):\n${retrievedChunks
+            .map((chunk) => `[${chunk.documentTitle}]\n${chunk.content}`)
+            .join("\n\n")}`
+        : agent.instructions;
+
     const items: AIConversationItem[] = [
       ...history.map((msg) => ({
         role: msg.role,
@@ -118,7 +137,7 @@ export class AgentEngineService {
       const response = await this.aiService.generate(
         {
           model: agent.model,
-          instructions: agent.instructions,
+          instructions: effectiveInstructions,
           items,
           ...(tools.length > 0 ? { tools } : {})
         },

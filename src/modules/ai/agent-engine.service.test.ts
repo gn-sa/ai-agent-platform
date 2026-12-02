@@ -6,6 +6,8 @@ import { ConversationNotFoundError } from "../conversations/conversation.errors.
 import { ConversationService } from "../conversations/conversation.service.js";
 import { InMemoryConversationMessageRepository } from "../conversations/in-memory-conversation-message.repository.js";
 import { InMemoryConversationRepository } from "../conversations/in-memory-conversation.repository.js";
+import { InMemoryKnowledgeRepository } from "../knowledge/in-memory-knowledge.repository.js";
+import { KnowledgeService } from "../knowledge/knowledge.service.js";
 import { InMemoryTenantRepository } from "../tenants/in-memory-tenant.repository.js";
 import { TenantService } from "../tenants/tenant.service.js";
 import { getCurrentTimeTool } from "../tools/examples/get-current-time.tool.js";
@@ -443,6 +445,87 @@ describe("AgentEngineService", () => {
     expect(rejected).toHaveLength(1);
     expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
       TenantConsumptionLimitError
+    );
+  });
+
+  it("should inject relevant knowledge chunks into provider instructions when matched", async () => {
+    const provider: AIProvider = {
+      name: "openai",
+      isAvailable: () => true,
+      generate: vi.fn().mockResolvedValue({
+        provider: "openai",
+        model: "gpt-4o-mini",
+        outputText: "Nosso atendimento é de segunda a sexta, das 9h às 18h.",
+        toolCalls: []
+      })
+    };
+
+    const tenantRepo = new InMemoryTenantRepository();
+    const tenantService = new TenantService(tenantRepo);
+    const agentRepo = new InMemoryAgentRepository();
+    const agentService = new AgentService(agentRepo, tenantService);
+    const convRepo = new InMemoryConversationRepository();
+    const msgRepo = new InMemoryConversationMessageRepository();
+    const conversationService = new ConversationService(
+      convRepo,
+      msgRepo,
+      tenantService,
+      agentService
+    );
+    const toolRegistry = new ToolRegistry();
+    const toolService = new ToolService(toolRegistry, conversationService, agentService);
+    const knowledgeRepo = new InMemoryKnowledgeRepository();
+    const knowledgeService = new KnowledgeService(knowledgeRepo, tenantService);
+    const aiService = new AIService([provider]);
+
+    const engine = new AgentEngineService(
+      aiService,
+      tenantService,
+      agentService,
+      conversationService,
+      toolRegistry,
+      toolService,
+      { knowledgeService }
+    );
+
+    const tenant = await tenantService.createTenant({
+      name: "Empresa RAG",
+      slug: "empresa-rag"
+    });
+    const agent = await agentService.createAgent({
+      tenantId: tenant.id,
+      name: "Assistente RAG",
+      instructions: "Seja cordial.",
+      model: "gpt-4o-mini"
+    });
+    await knowledgeService.createDocument(tenant.id, {
+      title: "Horário de Atendimento",
+      content: "Atendemos de segunda a sexta, das 9h às 18h."
+    });
+
+    const conv = await conversationService.createConversation({
+      tenantId: tenant.id,
+      agentId: agent.id,
+      channel: "web"
+    });
+
+    await engine.runTurn({
+      tenantId: tenant.id,
+      conversationId: conv.id,
+      userMessage: "Qual o horário de atendimento?"
+    });
+
+    expect(provider.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instructions: expect.stringContaining(
+          "Base de Conhecimento da Empresa (use estas informações como fonte prioritária"
+        )
+      })
+    );
+    expect(provider.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instructions: expect.stringContaining("Atendemos de segunda a sexta, das 9h às 18h.")
+      })
     );
   });
 });

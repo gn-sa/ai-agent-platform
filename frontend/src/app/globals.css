@@ -953,3 +953,53 @@ body {
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+.admin-button-danger {
+  background-color: #dc2626;
+  color: #ffffff;
+}
+
+.admin-button-danger:hover:not(:disabled) {
+  background-color: #b91c1c;
+}
+
+.admin-knowledge-item {
+  padding: 12px 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background-color: #f9fafb;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-knowledge-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-knowledge-preview {
+  font-size: 0.8125rem;
+  color: #4b5563;
+}
+
+.admin-knowledge-summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: #2563eb;
+}
+
+.admin-knowledge-content {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  color: #111827;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+}

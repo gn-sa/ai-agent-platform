@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AgentConfigForm } from "@/components/admin/AgentConfigForm";
 import { TenantEmbedSnippet } from "@/components/admin/TenantEmbedSnippet";
+import { TenantKnowledgeManager } from "@/components/admin/TenantKnowledgeManager";
 import { TenantSettingsForm } from "@/components/admin/TenantSettingsForm";
 import {
   fetchAdminTenantDetailData,
@@ -80,6 +81,11 @@ export default async function AdminTenantDetailPage({
         initialAgent={data.agent}
         models={data.models}
         tools={data.tools}
+      />
+
+      <TenantKnowledgeManager
+        tenantId={data.tenant.id}
+        initialDocuments={data.knowledgeDocuments}
       />
 
       <TenantEmbedSnippet tenantSlug={data.tenant.slug} />

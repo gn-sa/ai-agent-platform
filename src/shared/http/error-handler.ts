@@ -16,6 +16,7 @@ import {
   ConversationNotFoundError
 } from "../../modules/conversations/conversation.errors.js";
 import { ConversationBusyError } from "../../modules/conversations/conversation-lock.js";
+import { KnowledgeDocumentNotFoundError } from "../../modules/knowledge/knowledge.errors.js";
 import {
   TenantAlreadyExistsError,
   TenantInactiveError,
@@ -38,7 +39,8 @@ function mapDomainError(error: Error): ErrorMapping | null {
   if (
     error instanceof TenantNotFoundError ||
     error instanceof AgentNotFoundError ||
-    error instanceof ConversationNotFoundError
+    error instanceof ConversationNotFoundError ||
+    error instanceof KnowledgeDocumentNotFoundError
   ) {
     return { statusCode: 404, code: "NOT_FOUND" };
   }

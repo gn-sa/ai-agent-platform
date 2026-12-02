@@ -637,4 +637,73 @@ describe("Admin REST API", () => {
       await app.close();
     }
   });
+
+  it("should manage tenant knowledge documents (POST 201, GET 200, DELETE 200, 404 isolation)", async () => {
+    const { app } = createIsolatedTestContext();
+
+    try {
+      const tenantARes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "POST",
+        url: "/api/admin/tenants",
+        payload: { name: "Knowledge Tenant A", slug: "knowledge-tenant-a" }
+      });
+      const tenantBRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "POST",
+        url: "/api/admin/tenants",
+        payload: { name: "Knowledge Tenant B", slug: "knowledge-tenant-b" }
+      });
+      const tenantAId = tenantARes.json().data.id as string;
+      const tenantBId = tenantBRes.json().data.id as string;
+
+      const createDocRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "POST",
+        url: `/api/admin/tenants/${tenantAId}/knowledge`,
+        payload: {
+          title: "FAQ Serviços",
+          content: "Oferecemos atendimento personalizado com agendamento prévio."
+        }
+      });
+      expect(createDocRes.statusCode).toBe(201);
+      const createdDoc = createDocRes.json().data;
+      expect(createdDoc.title).toBe("FAQ Serviços");
+      expect(createdDoc.chunkCount).toBe(1);
+
+      const listRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "GET",
+        url: `/api/admin/tenants/${tenantAId}/knowledge`
+      });
+      expect(listRes.statusCode).toBe(200);
+      expect(listRes.json().data).toHaveLength(1);
+
+      // Isolamento: Tenant B não pode remover documento do Tenant A -> 404
+      const crossDeleteRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "DELETE",
+        url: `/api/admin/tenants/${tenantBId}/knowledge/${createdDoc.id}`
+      });
+      expect(crossDeleteRes.statusCode).toBe(404);
+
+      const deleteRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "DELETE",
+        url: `/api/admin/tenants/${tenantAId}/knowledge/${createdDoc.id}`
+      });
+      expect(deleteRes.statusCode).toBe(200);
+      expect(deleteRes.json().data).toEqual({ deleted: true, id: createdDoc.id });
+
+      const listAfterDeleteRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "GET",
+        url: `/api/admin/tenants/${tenantAId}/knowledge`
+      });
+      expect(listAfterDeleteRes.statusCode).toBe(200);
+      expect(listAfterDeleteRes.json().data).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
 });

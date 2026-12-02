@@ -3,10 +3,12 @@ import type {
   AdminAuthResponse,
   AdminConversation,
   AdminConversationMessage,
+  AdminKnowledgeDocument,
   AdminModelCatalogItem,
   AdminTenant,
   AdminToolCatalogItem,
   CreateAgentInput,
+  CreateKnowledgeDocumentInput,
   CreateTenantInput,
   UpdateAgentInput,
   UpdateTenantInput
@@ -244,6 +246,40 @@ export async function closeConversation(
     { method: "POST" }
   );
   return payload.data;
+}
+
+export async function listTenantKnowledge(
+  tenantId: string
+): Promise<AdminKnowledgeDocument[]> {
+  const payload = await requestJson<{ data: AdminKnowledgeDocument[] }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/knowledge`,
+    { method: "GET" }
+  );
+  return payload.data;
+}
+
+export async function createTenantKnowledge(
+  tenantId: string,
+  input: CreateKnowledgeDocumentInput
+): Promise<AdminKnowledgeDocument> {
+  const payload = await requestJson<{ data: AdminKnowledgeDocument }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/knowledge`,
+    {
+      method: "POST",
+      body: JSON.stringify(input)
+    }
+  );
+  return payload.data;
+}
+
+export async function deleteTenantKnowledge(
+  tenantId: string,
+  documentId: string
+): Promise<void> {
+  await requestJson<{ data: { deleted: boolean; id: string } }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/knowledge/${encodeURIComponent(documentId)}`,
+    { method: "DELETE" }
+  );
 }
 
 export const listAdminTenants = listTenants;
