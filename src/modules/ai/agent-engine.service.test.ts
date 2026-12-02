@@ -535,4 +535,58 @@ describe("AgentEngineService", () => {
       })
     );
   });
+
+  it("should automatically fallback from Gemini to OpenAI when Gemini fails and OpenAI is available", async () => {
+    const failingGemini: AIProvider = {
+      name: "gemini",
+      isAvailable: () => true,
+      supportsModel: (m) => m.startsWith("gemini-"),
+      generate: vi
+        .fn()
+        .mockRejectedValue(
+          new AIProviderError("gemini", "RATE_LIMIT_ERROR", true, "Quota exceeded")
+        )
+    };
+    const fallbackOpenAI: AIProvider = {
+      name: "openai",
+      isAvailable: () => true,
+      supportsModel: (m) => m.startsWith("gpt-"),
+      generate: vi.fn().mockResolvedValue({
+        provider: "openai",
+        model: "gpt-4o-mini",
+        outputText: "Respondido pelo fallback OpenAI.",
+        toolCalls: []
+      })
+    };
+
+    const { tenantService, agentService, conversationService, engine } =
+      createEngineSetup([failingGemini, fallbackOpenAI]);
+
+    const tenant = await tenantService.createTenant({
+      name: "Fallback Corp",
+      slug: "fallback-corp"
+    });
+    const agent = await agentService.createAgent({
+      tenantId: tenant.id,
+      name: "Gemini Bot",
+      instructions: "Ajude.",
+      model: "gemini-2.5-flash"
+    });
+    const conv = await conversationService.createConversation({
+      tenantId: tenant.id,
+      agentId: agent.id,
+      channel: "web"
+    });
+
+    const result = await engine.runTurn({
+      tenantId: tenant.id,
+      conversationId: conv.id,
+      userMessage: "Olá"
+    });
+
+    expect(failingGemini.generate).toHaveBeenCalledTimes(1);
+    expect(fallbackOpenAI.generate).toHaveBeenCalledTimes(1);
+    expect(result.response?.provider).toBe("openai");
+    expect(result.assistantMessage?.content).toBe("Respondido pelo fallback OpenAI.");
+  });
 });

@@ -7,6 +7,10 @@ const tenantParamsSchema = z.object({
   tenantId: z.string().uuid("Invalid tenantId format")
 });
 
+const allowedOriginsSchema = z
+  .array(z.string().trim().min(1).max(256))
+  .max(50);
+
 const createTenantBodySchema = z
   .object({
     name: z.string().trim().min(1, "Name is required"),
@@ -15,14 +19,16 @@ const createTenantBodySchema = z
       .trim()
       .min(1, "Slug is required")
       .regex(/^[a-z0-9-]+$/, "Slug must contain only lowercase letters, numbers, and hyphens"),
-    status: z.enum(["active", "inactive"]).optional()
+    status: z.enum(["active", "inactive"]).optional(),
+    allowedOrigins: allowedOriginsSchema.optional()
   })
   .strict();
 
 const updateTenantBodySchema = z
   .object({
     name: z.string().trim().min(1, "Name cannot be empty").optional(),
-    status: z.enum(["active", "inactive"]).optional()
+    status: z.enum(["active", "inactive"]).optional(),
+    allowedOrigins: allowedOriginsSchema.optional()
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, {
@@ -44,7 +50,10 @@ export function registerTenantAdminRoutes(
     const tenant = await tenantService.createTenant({
       name: body.name,
       slug: body.slug,
-      ...(body.status !== undefined ? { status: body.status } : {})
+      ...(body.status !== undefined ? { status: body.status } : {}),
+      ...(body.allowedOrigins !== undefined
+        ? { allowedOrigins: body.allowedOrigins }
+        : {})
     });
 
     return reply.status(201).send({ data: tenant });
@@ -63,7 +72,10 @@ export function registerTenantAdminRoutes(
 
     const updated = await tenantService.updateTenant(params.tenantId, {
       ...(body.name !== undefined ? { name: body.name } : {}),
-      ...(body.status !== undefined ? { status: body.status } : {})
+      ...(body.status !== undefined ? { status: body.status } : {}),
+      ...(body.allowedOrigins !== undefined
+        ? { allowedOrigins: body.allowedOrigins }
+        : {})
     });
 
     return reply.status(200).send({ data: updated });

@@ -5,6 +5,7 @@ export interface Tenant {
   name: string;
   slug: string;
   status: TenantStatus;
+  allowedOrigins: string[];
   createdAt: Date;
 }
 
@@ -13,11 +14,13 @@ export interface CreateTenantInput {
   name: string;
   slug: string;
   status?: TenantStatus;
+  allowedOrigins?: string[];
 }
 
 export interface UpdateTenantInput {
   name?: string;
   status?: TenantStatus;
+  allowedOrigins?: string[];
 }
 
 export interface TenantRepository {

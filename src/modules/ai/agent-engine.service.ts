@@ -13,6 +13,9 @@ import {
 import type { ToolRegistry } from "../tools/tool.registry.js";
 import type { ToolService } from "../tools/tool.service.js";
 import {
+  AIProviderError,
+  AllProvidersFailedError,
+  NoProviderAvailableError,
   TenantConsumptionLimitError,
   ToolCallLimitExceededError
 } from "./ai.errors.js";
@@ -155,13 +158,11 @@ export class AgentEngineService {
     let toolExecutionsCount = 0;
 
     while (true) {
-      const response = await this.aiService.generate(
-        {
-          model: agent.model,
-          instructions: effectiveInstructions,
-          items,
-          ...(tools.length > 0 ? { tools } : {})
-        },
+      const response = await this.generateWithFallback(
+        agent.model,
+        effectiveInstructions,
+        items,
+        tools,
         input.preferredProviders
       );
 
@@ -208,6 +209,73 @@ export class AgentEngineService {
           output
         });
       }
+    }
+  }
+
+  private async generateWithFallback(
+    primaryModel: string,
+    instructions: string,
+    items: AIConversationItem[],
+    tools: AIToolDefinition[],
+    preferredProviders?: AIProviderName[]
+  ): Promise<AIGenerateResponse> {
+    try {
+      return await this.aiService.generate(
+        {
+          model: primaryModel,
+          instructions,
+          items,
+          ...(tools.length > 0 ? { tools } : {})
+        },
+        preferredProviders
+      );
+    } catch (error) {
+      const shouldAttemptFallback =
+        error instanceof AIProviderError ||
+        error instanceof AllProvidersFailedError ||
+        error instanceof NoProviderAvailableError;
+
+      if (!shouldAttemptFallback) {
+        throw error;
+      }
+
+      const available = this.aiService.getAvailableProviders();
+      if (available.length === 0) {
+        throw error;
+      }
+
+      const normalizedModel = primaryModel.trim().toLowerCase();
+      const isGeminiModel = normalizedModel.startsWith("gemini-");
+      const fallbackProvider: AIProviderName | undefined = isGeminiModel
+        ? available.find((p) => p === "openai")
+        : available.find((p) => p === "gemini");
+
+      if (!fallbackProvider) {
+        throw error;
+      }
+
+      const fallbackModel =
+        fallbackProvider === "openai" ? "gpt-4o-mini" : "gemini-2.5-flash";
+
+      console.warn(
+        JSON.stringify({
+          event: "ai_provider_fallback",
+          primaryModel,
+          fallbackProvider,
+          fallbackModel,
+          reason: error instanceof Error ? error.message : "Primary provider failed"
+        })
+      );
+
+      return this.aiService.generate(
+        {
+          model: fallbackModel,
+          instructions,
+          items,
+          ...(tools.length > 0 ? { tools } : {})
+        },
+        [fallbackProvider]
+      );
     }
   }
 

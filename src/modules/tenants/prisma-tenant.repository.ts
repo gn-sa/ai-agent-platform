@@ -17,7 +17,8 @@ export class PrismaTenantRepository implements TenantRepository {
           ...(input.id ? { id: input.id } : {}),
           name: input.name,
           slug: input.slug,
-          status: input.status ?? "active"
+          status: input.status ?? "active",
+          allowedOrigins: [...(input.allowedOrigins ?? [])]
         }
       });
 
@@ -67,7 +68,10 @@ export class PrismaTenantRepository implements TenantRepository {
         where: { id: existing.id },
         data: {
           ...(input.name !== undefined ? { name: input.name } : {}),
-          ...(input.status !== undefined ? { status: input.status } : {})
+          ...(input.status !== undefined ? { status: input.status } : {}),
+          ...(input.allowedOrigins !== undefined
+            ? { allowedOrigins: [...input.allowedOrigins] }
+            : {})
         }
       });
     });

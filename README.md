@@ -33,3 +33,13 @@ O projeto separa explicitamente o banco da aplicação do banco usado nos testes
   ```bash
   npm test
   ```
+
+## Deploy em Produção (Docker)
+
+1. Configure as variáveis de ambiente em um arquivo `.env` na raiz (baseado em `.env.example`), definindo obrigatoriamente `ADMIN_API_KEY`, `CORS_ALLOWED_ORIGINS`, `NEXT_PUBLIC_API_URL`, `ADMIN_FRONTEND_URL` e ao menos uma chave de IA (`GEMINI_API_KEY` ou `OPENAI_API_KEY`).
+2. Opcionalmente, preencha as credenciais OAuth do Google Calendar (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`) e do Mercado Livre (`MELI_CLIENT_ID`, `MELI_CLIENT_SECRET`, `MELI_REDIRECT_URI`).
+3. Suba a stack completa (`postgres`, `backend` com `prisma migrate deploy` automático e `frontend` Next.js):
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+4. A API estará disponível na porta `3000` e o painel administrativo/widget na porta `3001` (recomenda-se colocar um proxy reverso TLS como Nginx/Caddy/Traefik na frente em produção).

@@ -5,6 +5,7 @@ import { TenantChannelsManager } from "@/components/admin/TenantChannelsManager"
 import { TenantEmbedSnippet } from "@/components/admin/TenantEmbedSnippet";
 import { TenantKnowledgeManager } from "@/components/admin/TenantKnowledgeManager";
 import { TenantLeadsCard } from "@/components/admin/TenantLeadsCard";
+import { TenantMercadoLivreManager } from "@/components/admin/TenantMercadoLivreManager";
 import { TenantSettingsForm } from "@/components/admin/TenantSettingsForm";
 import {
   fetchAdminTenantDetailData,
@@ -102,6 +103,11 @@ export default async function AdminTenantDetailPage({
         tenantId={data.tenant.id}
         tenantSlug={data.tenant.slug}
         initialChannels={data.channels}
+      />
+
+      <TenantMercadoLivreManager
+        tenantId={data.tenant.id}
+        initialIntegration={data.mercadoLivre}
       />
 
       <TenantEmbedSnippet tenantSlug={data.tenant.slug} />

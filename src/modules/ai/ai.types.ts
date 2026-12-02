@@ -4,6 +4,7 @@ export interface AIToolCall {
   callId: string;
   name: string;
   rawArguments: string;
+  thoughtSignature?: string;
 }
 
 export type AIConversationItem =

@@ -30,6 +30,9 @@ import { FetchGoogleCalendarClient } from "./modules/calendar/google-calendar.cl
 import { PrismaCalendarRepository } from "./modules/calendar/prisma-calendar.repository.js";
 import { LeadService } from "./modules/leads/lead.service.js";
 import { PrismaLeadRepository } from "./modules/leads/prisma-lead.repository.js";
+import { FetchMercadoLivreClient } from "./modules/mercadolivre/mercado-livre.client.js";
+import { MercadoLivreService } from "./modules/mercadolivre/mercado-livre.service.js";
+import { PrismaMercadoLivreRepository } from "./modules/mercadolivre/prisma-mercado-livre.repository.js";
 import { PrismaIpRateLimiter } from "./shared/http/rate-limit.js";
 
 function createDatabaseDependencies(
@@ -112,6 +115,27 @@ function createDatabaseDependencies(
     leadService,
     calendarService
   });
+  const mercadoLivreService = new MercadoLivreService(
+    new PrismaMercadoLivreRepository(connection.prisma),
+    tenantService,
+    agentService,
+    conversationService,
+    aiService,
+    agentEngineService,
+    knowledgeService,
+    new FetchMercadoLivreClient({
+      clientId: env.MELI_CLIENT_ID,
+      clientSecret: env.MELI_CLIENT_SECRET,
+      redirectUri: env.MELI_REDIRECT_URI
+    }),
+    {
+      clientId: env.MELI_CLIENT_ID,
+      clientSecret: env.MELI_CLIENT_SECRET,
+      redirectUri: env.MELI_REDIRECT_URI,
+      stateSecret: env.ADMIN_API_KEY,
+      adminFrontendUrl: env.ADMIN_FRONTEND_URL
+    }
+  );
 
   return {
     tenantService,
@@ -126,7 +150,8 @@ function createDatabaseDependencies(
     knowledgeService,
     channelService,
     leadService,
-    calendarService
+    calendarService,
+    mercadoLivreService
   };
 }
 
@@ -141,7 +166,8 @@ async function start() {
     openAiApiKey: env.OPENAI_API_KEY,
     geminiApiKey: env.GEMINI_API_KEY,
     trustProxy: env.TRUST_PROXY,
-    corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS
+    corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
+    adminFrontendUrl: env.ADMIN_FRONTEND_URL
   });
 
   const shutdown = async () => {

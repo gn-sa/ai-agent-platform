@@ -8,6 +8,7 @@ export interface AdminTenant {
   name: string;
   slug: string;
   status: TenantStatus;
+  allowedOrigins?: string[];
   createdAt: string;
 }
 
@@ -15,11 +16,13 @@ export interface CreateTenantInput {
   name: string;
   slug: string;
   status?: TenantStatus;
+  allowedOrigins?: string[];
 }
 
 export interface UpdateTenantInput {
   name?: string;
   status?: TenantStatus;
+  allowedOrigins?: string[];
 }
 
 export interface AdminAgent {
@@ -170,4 +173,21 @@ export interface UpdateTenantCalendarInput {
   businessHoursEnd?: string;
   slotDurationMinutes?: number;
   timezone?: string;
+}
+
+export interface AdminTenantMercadoLivre {
+  tenantId: string;
+  status: "connected" | "disconnected";
+  sellerId: string | null;
+  sellerNickname: string | null;
+  autoReplyQuestions: boolean;
+  autoReplyMessages: boolean;
+  oauthConfigured: boolean;
+  updatedAt: string | null;
+}
+
+export interface UpdateTenantMercadoLivreInput {
+  status?: "connected" | "disconnected";
+  autoReplyQuestions?: boolean;
+  autoReplyMessages?: boolean;
 }

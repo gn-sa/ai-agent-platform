@@ -22,6 +22,7 @@ import { PrismaChannelRepository } from "../../modules/channels/prisma-channel.r
 import { PrismaCalendarRepository } from "../../modules/calendar/prisma-calendar.repository.js";
 import { PrismaKnowledgeRepository } from "../../modules/knowledge/prisma-knowledge.repository.js";
 import { PrismaLeadRepository } from "../../modules/leads/prisma-lead.repository.js";
+import { PrismaMercadoLivreRepository } from "../../modules/mercadolivre/prisma-mercado-livre.repository.js";
 import { createPrismaClient, type PrismaDatabaseConnection } from "./prisma.js";
 
 function resolveTestDatabaseUrl(): string {
@@ -68,6 +69,7 @@ describe("PostgreSQL repositories integration", () => {
   });
 
   beforeEach(async () => {
+    await connection.prisma.tenantMercadoLivreIntegration.deleteMany();
     await connection.prisma.leadSummary.deleteMany();
     await connection.prisma.tenantCalendarIntegration.deleteMany();
     await connection.prisma.channelConnection.deleteMany();
@@ -452,5 +454,44 @@ describe("PostgreSQL repositories integration", () => {
     });
     expect(disconnectedCal.status).toBe("disconnected");
     expect(disconnectedCal.refreshToken).toBeNull();
+  });
+
+  it("should persist Tenant.allowedOrigins and TenantMercadoLivreIntegration in PostgreSQL", async () => {
+    const meliRepo = new PrismaMercadoLivreRepository(connection.prisma);
+
+    const tenant = await tenantService.createTenant({
+      name: "PG Stage 25",
+      slug: "pg-stage-25",
+      allowedOrigins: ["https://loja.exemplo.com.br"]
+    });
+    expect(tenant.allowedOrigins).toEqual(["https://loja.exemplo.com.br"]);
+
+    const updatedTenant = await tenantService.updateTenant(tenant.id, {
+      allowedOrigins: ["https://loja.exemplo.com.br", "https://app.exemplo.com.br"]
+    });
+    expect(updatedTenant.allowedOrigins).toEqual([
+      "https://loja.exemplo.com.br",
+      "https://app.exemplo.com.br"
+    ]);
+
+    const savedMeli = await meliRepo.saveTokens(tenant.id, {
+      sellerId: "12345678",
+      sellerNickname: "LOJA_PG",
+      accessToken: "pg-ml-access",
+      refreshToken: "pg-ml-refresh",
+      tokenExpiresAt: new Date(Date.now() + 3600_000)
+    });
+    expect(savedMeli.status).toBe("connected");
+    expect(savedMeli.sellerId).toBe("12345678");
+
+    const bySeller = await meliRepo.findActiveBySellerId("12345678");
+    expect(bySeller?.tenantId).toBe(tenant.id);
+
+    const disconnectedMeli = await meliRepo.upsertConfig(tenant.id, {
+      status: "disconnected"
+    });
+    expect(disconnectedMeli.status).toBe("disconnected");
+    expect(disconnectedMeli.accessToken).toBeNull();
+    await expect(meliRepo.findActiveBySellerId("12345678")).resolves.toBeNull();
   });
 });

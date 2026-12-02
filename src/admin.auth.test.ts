@@ -179,6 +179,18 @@ describe("Admin API Key Authentication", () => {
       {
         method: "GET",
         url: `/api/admin/tenants/${tenantId}/leads`
+      },
+      {
+        method: "GET",
+        url: `/api/admin/tenants/${tenantId}/mercadolivre`
+      },
+      {
+        method: "GET",
+        url: `/api/admin/tenants/${tenantId}/mercadolivre/connect-url`
+      },
+      {
+        method: "PUT",
+        url: `/api/admin/tenants/${tenantId}/mercadolivre`
       }
     ];
 

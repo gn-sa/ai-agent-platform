@@ -8,6 +8,8 @@ import type { ConversationLockManager } from "../conversations/conversation-lock
 import type { ConversationSessionService } from "../conversations/conversation-session.service.js";
 import type { ConversationService } from "../conversations/conversation.service.js";
 import type { TenantService } from "../tenants/tenant.service.js";
+import type { Tenant } from "../tenants/tenant.types.js";
+import { WebhookForbiddenError } from "./channel.errors.js";
 
 const MAX_CHAT_MESSAGE_LENGTH = 4000;
 
@@ -49,6 +51,39 @@ export interface ChatRouteDependencies {
   agentEngineService: AgentEngineService;
   sessionService: ConversationSessionService;
   lockManager: ConversationLockManager;
+  adminFrontendUrl?: string | undefined;
+}
+
+function assertAllowedOrigin(
+  tenant: Tenant,
+  originHeader: string | string[] | undefined,
+  adminFrontendUrl?: string
+): void {
+  if (!tenant.allowedOrigins || tenant.allowedOrigins.length === 0) {
+    return;
+  }
+
+  if (typeof originHeader !== "string" || originHeader.trim().length === 0) {
+    return;
+  }
+
+  const normalizedOrigin = originHeader.trim().replace(/\/+$/, "").toLowerCase();
+  const normalizedAdminOrigin = adminFrontendUrl
+    ?.trim()
+    .replace(/\/+$/, "")
+    .toLowerCase();
+
+  if (normalizedAdminOrigin && normalizedOrigin === normalizedAdminOrigin) {
+    return;
+  }
+
+  const isAllowed = tenant.allowedOrigins.some(
+    (entry) => entry.trim().replace(/\/+$/, "").toLowerCase() === normalizedOrigin
+  );
+
+  if (!isAllowed) {
+    throw new WebhookForbiddenError("Origin not allowed for this tenant");
+  }
 }
 
 export function registerPublicChatRoutes(
@@ -60,6 +95,7 @@ export function registerPublicChatRoutes(
     const body = validateSchema(sendMessageBodySchema, request.body);
 
     const tenant = await deps.tenantService.resolveBySlug(params.tenantSlug);
+    assertAllowedOrigin(tenant, request.headers.origin, deps.adminFrontendUrl);
     const agent = await deps.agentService.resolveActiveAgentForTenant(tenant.id);
 
     if (body.conversationId) {
@@ -153,6 +189,7 @@ export function registerPublicChatRoutes(
     );
 
     const tenant = await deps.tenantService.resolveBySlug(params.tenantSlug);
+    assertAllowedOrigin(tenant, request.headers.origin, deps.adminFrontendUrl);
 
     const sessionHeader = request.headers["x-visitor-session"];
     const rawToken = typeof sessionHeader === "string" ? sessionHeader : undefined;

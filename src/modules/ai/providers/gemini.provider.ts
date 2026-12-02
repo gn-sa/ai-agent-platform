@@ -62,7 +62,7 @@ export class GeminiProvider implements AIProvider {
       (tool) => ({
         name: tool.name,
         description: tool.description,
-        parametersJsonSchema: tool.parameters
+        parametersJsonSchema: this.sanitizeJsonSchema(tool.parameters)
       })
     );
 
@@ -78,11 +78,7 @@ export class GeminiProvider implements AIProvider {
         }
       });
 
-      const toolCalls: AIToolCall[] = (response.functionCalls ?? []).map((call) => ({
-        callId: call.id ?? randomUUID(),
-        name: call.name ?? "",
-        rawArguments: JSON.stringify(call.args ?? {})
-      }));
+      const toolCalls = this.extractToolCalls(response);
 
       const usageMeta = response.usageMetadata;
       const usage: AIUsage | undefined = usageMeta
@@ -138,7 +134,8 @@ export class GeminiProvider implements AIProvider {
             functionCall: {
               name: call.name,
               args: this.safeParseObject(call.rawArguments)
-            }
+            },
+            ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {})
           }))
         });
         continue;
@@ -158,6 +155,72 @@ export class GeminiProvider implements AIProvider {
     }
 
     return contents;
+  }
+
+  private extractToolCalls(response: {
+    candidates?: Array<{
+      content?: {
+        parts?: Array<{
+          functionCall?: { id?: string; name?: string; args?: unknown };
+          thoughtSignature?: string;
+        }>;
+      };
+    }>;
+    functionCalls?: Array<{ id?: string; name?: string; args?: unknown }>;
+  }): AIToolCall[] {
+    const candidateParts = response.candidates?.[0]?.content?.parts;
+    if (Array.isArray(candidateParts) && candidateParts.length > 0) {
+      const calls: AIToolCall[] = [];
+      for (const part of candidateParts) {
+        if (!part.functionCall) {
+          continue;
+        }
+        const snakeSig = (part as Record<string, unknown>).thought_signature;
+        const sig =
+          typeof part.thoughtSignature === "string"
+            ? part.thoughtSignature
+            : typeof snakeSig === "string"
+              ? snakeSig
+              : undefined;
+
+        calls.push({
+          callId: part.functionCall.id ?? randomUUID(),
+          name: part.functionCall.name ?? "",
+          rawArguments: JSON.stringify(part.functionCall.args ?? {}),
+          ...(sig && sig.length > 0 ? { thoughtSignature: sig } : {})
+        });
+      }
+
+      if (calls.length > 0) {
+        return calls;
+      }
+    }
+
+    return (response.functionCalls ?? []).map((call) => ({
+      callId: call.id ?? randomUUID(),
+      name: call.name ?? "",
+      rawArguments: JSON.stringify(call.args ?? {})
+    }));
+  }
+
+  private sanitizeJsonSchema(value: unknown): unknown {
+    if (Array.isArray(value)) {
+      return value.map((item) => this.sanitizeJsonSchema(item));
+    }
+
+    if (typeof value !== "object" || value === null) {
+      return value;
+    }
+
+    const sanitized: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (key === "$schema" || key === "additionalProperties") {
+        continue;
+      }
+      sanitized[key] = this.sanitizeJsonSchema(val);
+    }
+
+    return sanitized;
   }
 
   private safeParseObject(rawJson: string): Record<string, unknown> {

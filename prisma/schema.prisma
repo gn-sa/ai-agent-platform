@@ -28,21 +28,23 @@ enum MessageRole {
 }
 
 model Tenant {
-  id                 String                @id @default(uuid())
-  name               String
-  slug               String                @unique
-  status             TenantStatus          @default(active)
-  createdAt          DateTime              @default(now())
-  agents             Agent[]
-  conversations      Conversation[]
-  messages           ConversationMessage[]
-  sessions           ConversationSession[]
-  usageWindows       TenantUsageWindow[]
-  knowledgeDocuments  KnowledgeDocument[]
-  knowledgeChunks     KnowledgeChunk[]
-  channelConnections  ChannelConnection[]
-  leadSummaries       LeadSummary[]
-  calendarIntegration TenantCalendarIntegration?
+  id                      String                         @id @default(uuid())
+  name                    String
+  slug                    String                         @unique
+  status                  TenantStatus                   @default(active)
+  allowedOrigins          String[]                       @default([])
+  createdAt               DateTime                       @default(now())
+  agents                  Agent[]
+  conversations           Conversation[]
+  messages                ConversationMessage[]
+  sessions                ConversationSession[]
+  usageWindows            TenantUsageWindow[]
+  knowledgeDocuments      KnowledgeDocument[]
+  knowledgeChunks         KnowledgeChunk[]
+  channelConnections      ChannelConnection[]
+  leadSummaries           LeadSummary[]
+  calendarIntegration     TenantCalendarIntegration?
+  mercadoLivreIntegration TenantMercadoLivreIntegration?
 
   @@map("tenants")
 }
@@ -229,4 +231,23 @@ model TenantCalendarIntegration {
   tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@map("tenant_calendar_integrations")
+}
+
+model TenantMercadoLivreIntegration {
+  id                 String    @id @default(uuid())
+  tenantId           String    @unique
+  status             String    @default("disconnected")
+  sellerId           String?
+  sellerNickname     String?
+  accessToken        String?   @db.Text
+  refreshToken       String?   @db.Text
+  tokenExpiresAt     DateTime?
+  autoReplyQuestions Boolean   @default(true)
+  autoReplyMessages  Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  tenant             Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([sellerId, status])
+  @@map("tenant_mercadolivre_integrations")
 }

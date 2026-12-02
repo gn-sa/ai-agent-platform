@@ -28,6 +28,7 @@ export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
     label: "Agendamento (Google Meet)",
     description: "Consulta horários livres na Google Agenda e marca reuniões com link do Google Meet.",
     allowedTools: [
+      "get_current_time",
       "check_availability",
       "schedule_meet_meeting",
       "request_human_handoff"

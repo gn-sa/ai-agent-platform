@@ -27,6 +27,7 @@ export class InMemoryTenantRepository implements TenantRepository {
       name: input.name,
       slug: input.slug,
       status: input.status ?? "active",
+      allowedOrigins: [...(input.allowedOrigins ?? [])],
       createdAt: new Date()
     };
 
@@ -63,7 +64,10 @@ export class InMemoryTenantRepository implements TenantRepository {
     const updated: Tenant = {
       ...existing,
       ...(input.name !== undefined ? { name: input.name } : {}),
-      ...(input.status !== undefined ? { status: input.status } : {})
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.allowedOrigins !== undefined
+        ? { allowedOrigins: [...input.allowedOrigins] }
+        : {})
     };
 
     this.tenantsById.set(id, updated);

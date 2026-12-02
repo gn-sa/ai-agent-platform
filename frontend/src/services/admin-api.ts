@@ -10,6 +10,7 @@ import type {
   AdminModelCatalogItem,
   AdminTenant,
   AdminTenantCalendar,
+  AdminTenantMercadoLivre,
   AdminToolCatalogItem,
   CreateAgentInput,
   CreateKnowledgeDocumentInput,
@@ -17,6 +18,7 @@ import type {
   UpdateAgentInput,
   UpdateTenantCalendarInput,
   UpdateTenantInput,
+  UpdateTenantMercadoLivreInput,
   UpsertChannelConnectionInput
 } from "@/types/admin";
 
@@ -359,6 +361,38 @@ export async function listTenantLeads(tenantId: string): Promise<AdminLeadSummar
   const payload = await requestJson<{ data: AdminLeadSummary[] }>(
     `/api/admin/tenants/${encodeURIComponent(tenantId)}/leads`,
     { method: "GET" }
+  );
+  return payload.data;
+}
+
+export async function getTenantMercadoLivre(
+  tenantId: string
+): Promise<AdminTenantMercadoLivre> {
+  const payload = await requestJson<{ data: AdminTenantMercadoLivre }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/mercadolivre`,
+    { method: "GET" }
+  );
+  return payload.data;
+}
+
+export async function getMercadoLivreConnectUrl(tenantId: string): Promise<string> {
+  const payload = await requestJson<{ data: { url: string } }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/mercadolivre/connect-url`,
+    { method: "GET" }
+  );
+  return payload.data.url;
+}
+
+export async function updateTenantMercadoLivre(
+  tenantId: string,
+  input: UpdateTenantMercadoLivreInput
+): Promise<AdminTenantMercadoLivre> {
+  const payload = await requestJson<{ data: AdminTenantMercadoLivre }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/mercadolivre`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input)
+    }
   );
   return payload.data;
 }

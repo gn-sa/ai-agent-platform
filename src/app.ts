@@ -47,6 +47,13 @@ import { InMemoryCalendarRepository } from "./modules/calendar/in-memory-calenda
 import { InMemoryLeadRepository } from "./modules/leads/in-memory-lead.repository.js";
 import { registerLeadAdminRoutes } from "./modules/leads/lead.routes.js";
 import { LeadService } from "./modules/leads/lead.service.js";
+import { InMemoryMercadoLivreRepository } from "./modules/mercadolivre/in-memory-mercado-livre.repository.js";
+import { FetchMercadoLivreClient } from "./modules/mercadolivre/mercado-livre.client.js";
+import {
+  registerMercadoLivreAdminRoutes,
+  registerMercadoLivreWebhookRoutes
+} from "./modules/mercadolivre/mercado-livre.routes.js";
+import { MercadoLivreService } from "./modules/mercadolivre/mercado-livre.service.js";
 import { registerAdminAuthHook } from "./shared/http/admin-auth.js";
 import { registerErrorHandler } from "./shared/http/error-handler.js";
 import {
@@ -69,6 +76,8 @@ export interface AppDependencies {
   channelService?: ChannelService | undefined;
   leadService?: LeadService | undefined;
   calendarService?: CalendarService | undefined;
+  mercadoLivreService?: MercadoLivreService | undefined;
+  adminFrontendUrl?: string | undefined;
   adminApiKey?: string | undefined;
   nodeEnv?: string | undefined;
   openAiApiKey?: string | undefined;
@@ -138,6 +147,16 @@ function createDefaultDependencies(
     leadService,
     calendarService
   });
+  const mercadoLivreService = new MercadoLivreService(
+    new InMemoryMercadoLivreRepository(),
+    tenantService,
+    agentService,
+    conversationService,
+    aiService,
+    agentEngineService,
+    knowledgeService,
+    new FetchMercadoLivreClient({})
+  );
 
   return {
     tenantService,
@@ -152,7 +171,8 @@ function createDefaultDependencies(
     knowledgeService,
     channelService,
     leadService,
-    calendarService
+    calendarService,
+    mercadoLivreService
   };
 }
 
@@ -225,6 +245,20 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
           new FetchGoogleCalendarClient({})
         )
       : defaults!.calendarService!);
+  const mercadoLivreService =
+    dependencies?.mercadoLivreService ??
+    (dependencies?.tenantService
+      ? new MercadoLivreService(
+          new InMemoryMercadoLivreRepository(),
+          tenantService,
+          agentService,
+          conversationService,
+          aiService,
+          agentEngineService,
+          knowledgeService,
+          new FetchMercadoLivreClient({})
+        )
+      : defaults!.mercadoLivreService!);
 
   const trimmedKey = dependencies?.adminApiKey?.trim();
   const corsAllowedOrigins = dependencies?.corsAllowedOrigins ?? [];
@@ -284,7 +318,8 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
         conversationService,
         agentEngineService,
         sessionService,
-        lockManager
+        lockManager,
+        adminFrontendUrl: dependencies?.adminFrontendUrl
       });
     },
     { prefix: "/api/chat" }
@@ -294,6 +329,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
     async (webhookApp) => {
       registerChannelWebhookRoutes(webhookApp, channelService);
       registerGoogleOAuthWebhookRoutes(webhookApp, calendarService);
+      registerMercadoLivreWebhookRoutes(webhookApp, mercadoLivreService);
     },
     { prefix: "/api/webhooks" }
   );
@@ -310,6 +346,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
       registerChannelAdminRoutes(adminApp, channelService);
       registerLeadAdminRoutes(adminApp, leadService);
       registerCalendarAdminRoutes(adminApp, calendarService);
+      registerMercadoLivreAdminRoutes(adminApp, mercadoLivreService);
     },
     { prefix: "/api/admin" }
   );

@@ -777,4 +777,61 @@ describe("Admin REST API", () => {
       await app.close();
     }
   });
+
+  it("should enforce tenant allowedOrigins on public chat routes (403 unauthorized, 200 authorized or empty)", async () => {
+    const { app } = createIsolatedTestContext();
+
+    try {
+      const tenantRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "POST",
+        url: "/api/admin/tenants",
+        payload: { name: "Origin Corp", slug: "origin-corp" }
+      });
+      const tenantId = tenantRes.json().data.id as string;
+
+      await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "POST",
+        url: `/api/admin/tenants/${tenantId}/agents`,
+        payload: {
+          name: "Origin Bot",
+          instructions: "Ajude.",
+          model: "gpt-4o-mini"
+        }
+      });
+
+      // Configurar allowedOrigins restrito
+      const patchRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "PATCH",
+        url: `/api/admin/tenants/${tenantId}`,
+        payload: {
+          allowedOrigins: ["https://minhaloja.com.br"]
+        }
+      });
+      expect(patchRes.statusCode).toBe(200);
+      expect(patchRes.json().data.allowedOrigins).toEqual(["https://minhaloja.com.br"]);
+
+      // Origem não autorizada -> 403
+      const blockedRes = await app.inject({
+        method: "POST",
+        url: "/api/chat/origin-corp/messages",
+        headers: { origin: "https://site-invasor.com" },
+        payload: { message: "Oi" }
+      });
+      expect(blockedRes.statusCode).toBe(403);
+
+      // Origem autorizada passa pela trava de origem (não retorna 403)
+      const allowedRes = await app.inject({
+        method: "POST",
+        url: "/api/chat/origin-corp/messages",
+        headers: { origin: "https://minhaloja.com.br" },
+        payload: { message: "Oi" }
+      });
+      expect(allowedRes.statusCode).not.toBe(403);
+    } finally {
+      await app.close();
+    }
+  });
 });

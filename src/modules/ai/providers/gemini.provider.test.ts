@@ -242,4 +242,99 @@ describe("GeminiProvider", () => {
       recoverable: true
     });
   });
+
+  it("should preserve thoughtSignature from candidates parts and sanitize unsupported JSON schema keys", async () => {
+    const generateContentMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  functionCall: {
+                    id: "call_sig_1",
+                    name: "check_availability",
+                    args: { date: "2026-12-15" }
+                  },
+                  thoughtSignature: "sig-gemini-abc-123"
+                }
+              ]
+            }
+          }
+        ]
+      })
+      .mockResolvedValueOnce({
+        text: "Temos 09:00 disponível.",
+        candidates: []
+      });
+
+    const mockClient = {
+      models: { generateContent: generateContentMock }
+    } as unknown as GoogleGenAI;
+
+    const provider = new GeminiProvider({ client: mockClient });
+
+    const first = await provider.generate({
+      model: "gemini-2.5-flash",
+      instructions: "Agende.",
+      items: [{ role: "user", content: "Tem horário?" }],
+      tools: [
+        {
+          name: "check_availability",
+          description: "Check slots",
+          parameters: {
+            $schema: "http://json-schema.org/draft-07/schema#",
+            type: "object",
+            additionalProperties: false,
+            properties: { date: { type: "string" } }
+          }
+        }
+      ]
+    });
+
+    expect(first.toolCalls).toEqual([
+      {
+        callId: "call_sig_1",
+        name: "check_availability",
+        rawArguments: '{"date":"2026-12-15"}',
+        thoughtSignature: "sig-gemini-abc-123"
+      }
+    ]);
+
+    const firstCallConfig = generateContentMock.mock.calls[0][0].config;
+    const sentSchema =
+      firstCallConfig.tools[0].functionDeclarations[0].parametersJsonSchema;
+    expect(sentSchema.$schema).toBeUndefined();
+    expect(sentSchema.additionalProperties).toBeUndefined();
+
+    await provider.generate({
+      model: "gemini-2.5-flash",
+      instructions: "Agende.",
+      items: [
+        { role: "user", content: "Tem horário?" },
+        { role: "assistant_tool_calls", toolCalls: first.toolCalls },
+        {
+          role: "tool_result",
+          callId: "call_sig_1",
+          name: "check_availability",
+          output: '{"availableSlots":["09:00"]}'
+        }
+      ]
+    });
+
+    const secondContents = generateContentMock.mock.calls[1][0].contents;
+    expect(secondContents[1]).toEqual({
+      role: "model",
+      parts: [
+        {
+          functionCall: {
+            name: "check_availability",
+            args: { date: "2026-12-15" }
+          },
+          thoughtSignature: "sig-gemini-abc-123"
+        }
+      ]
+    });
+  });
 });

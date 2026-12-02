@@ -15,13 +15,27 @@ export function TenantSettingsForm({ tenant }: TenantSettingsFormProps) {
   const [currentTenant, setCurrentTenant] = useState<AdminTenant>(tenant);
   const [name, setName] = useState(tenant.name);
   const [status, setStatus] = useState<TenantStatus>(tenant.status);
+  const [allowedOriginsText, setAllowedOriginsText] = useState(
+    (tenant.allowedOrigins ?? []).join("\n")
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const trimmedName = name.trim();
+  const parsedOrigins = allowedOriginsText
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/\/+$/, ""))
+    .filter((line) => line.length > 0);
+  const currentOrigins = currentTenant.allowedOrigins ?? [];
+  const originsChanged =
+    parsedOrigins.length !== currentOrigins.length ||
+    parsedOrigins.some((origin, idx) => origin !== currentOrigins[idx]);
+
   const hasChanges =
-    trimmedName !== currentTenant.name || status !== currentTenant.status;
+    trimmedName !== currentTenant.name ||
+    status !== currentTenant.status ||
+    originsChanged;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,7 +51,8 @@ export function TenantSettingsForm({ tenant }: TenantSettingsFormProps) {
 
     const payload: UpdateTenantInput = {
       ...(trimmedName !== currentTenant.name ? { name: trimmedName } : {}),
-      ...(status !== currentTenant.status ? { status } : {})
+      ...(status !== currentTenant.status ? { status } : {}),
+      ...(originsChanged ? { allowedOrigins: parsedOrigins } : {})
     };
 
     setIsSubmitting(true);
@@ -49,6 +64,7 @@ export function TenantSettingsForm({ tenant }: TenantSettingsFormProps) {
       setCurrentTenant(updated);
       setName(updated.name);
       setStatus(updated.status);
+      setAllowedOriginsText((updated.allowedOrigins ?? []).join("\n"));
       setSuccessMessage("Dados do tenant atualizados com sucesso.");
     } catch (error) {
       if (error instanceof AdminApiError) {
@@ -127,6 +143,24 @@ export function TenantSettingsForm({ tenant }: TenantSettingsFormProps) {
             readOnly
             disabled
           />
+        </div>
+
+        <div className="admin-field">
+          <label htmlFor="tenant-allowed-origins" className="admin-label">
+            Domínios Autorizados (Widget)
+          </label>
+          <textarea
+            id="tenant-allowed-origins"
+            rows={3}
+            className="admin-textarea"
+            placeholder={"https://minhaloja.com.br\nhttps://www.minhaloja.com.br"}
+            value={allowedOriginsText}
+            onChange={(event) => setAllowedOriginsText(event.target.value)}
+            disabled={isSubmitting}
+          />
+          <span className="admin-field-hint">
+            Um domínio/URL por linha. Se vazio, o widget aceita qualquer origem.
+          </span>
         </div>
 
         {errorMessage ? (
