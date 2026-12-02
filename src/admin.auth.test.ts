@@ -111,7 +111,7 @@ describe("Admin API Key Authentication", () => {
     const agentId = randomUUID();
     const conversationId = randomUUID();
 
-    const adminEndpoints: Array<{ method: "GET" | "POST" | "PATCH" | "DELETE"; url: string }> = [
+    const adminEndpoints: Array<{ method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; url: string }> = [
       { method: "GET", url: "/api/admin/tenants" },
       { method: "POST", url: "/api/admin/tenants" },
       { method: "GET", url: `/api/admin/tenants/${tenantId}` },
@@ -151,6 +151,14 @@ describe("Admin API Key Authentication", () => {
       {
         method: "DELETE",
         url: `/api/admin/tenants/${tenantId}/knowledge/${conversationId}`
+      },
+      {
+        method: "GET",
+        url: `/api/admin/tenants/${tenantId}/channels`
+      },
+      {
+        method: "PUT",
+        url: `/api/admin/tenants/${tenantId}/channels/whatsapp`
       }
     ];
 

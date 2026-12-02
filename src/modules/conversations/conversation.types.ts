@@ -5,6 +5,7 @@ export interface Conversation {
   tenantId: string;
   agentId: string;
   channel: string;
+  visitorId?: string | null;
   status: ConversationStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -15,6 +16,7 @@ export interface CreateConversationInput {
   tenantId: string;
   agentId: string;
   channel: string;
+  visitorId?: string;
 }
 
 export type MessageRole = "user" | "assistant";
@@ -40,6 +42,11 @@ export interface ConversationRepository {
   create(input: CreateConversationInput): Promise<Conversation>;
   findById(tenantId: string, conversationId: string): Promise<Conversation | null>;
   findAllByTenantId(tenantId: string): Promise<Conversation[]>;
+  findLatestOpenByVisitor(
+    tenantId: string,
+    channel: string,
+    visitorId: string
+  ): Promise<Conversation | null>;
   close(tenantId: string, conversationId: string): Promise<Conversation | null>;
 }
 

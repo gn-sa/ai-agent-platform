@@ -17,6 +17,7 @@ export class InMemoryConversationRepository implements ConversationRepository {
       tenantId: input.tenantId,
       agentId: input.agentId,
       channel: input.channel,
+      visitorId: input.visitorId ?? null,
       status: "open",
       createdAt: now,
       updatedAt: now
@@ -45,6 +46,28 @@ export class InMemoryConversationRepository implements ConversationRepository {
     }
 
     return results;
+  }
+
+  async findLatestOpenByVisitor(
+    tenantId: string,
+    channel: string,
+    visitorId: string
+  ): Promise<Conversation | null> {
+    const matches: Conversation[] = [];
+
+    for (const conversation of this.conversationsById.values()) {
+      if (
+        conversation.tenantId === tenantId &&
+        conversation.channel === channel &&
+        conversation.visitorId === visitorId &&
+        conversation.status === "open"
+      ) {
+        matches.push(conversation);
+      }
+    }
+
+    matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return matches[0] ?? null;
   }
 
   async close(tenantId: string, conversationId: string): Promise<Conversation | null> {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AgentConfigForm } from "@/components/admin/AgentConfigForm";
+import { TenantChannelsManager } from "@/components/admin/TenantChannelsManager";
 import { TenantEmbedSnippet } from "@/components/admin/TenantEmbedSnippet";
 import { TenantKnowledgeManager } from "@/components/admin/TenantKnowledgeManager";
 import { TenantSettingsForm } from "@/components/admin/TenantSettingsForm";
@@ -86,6 +87,12 @@ export default async function AdminTenantDetailPage({
       <TenantKnowledgeManager
         tenantId={data.tenant.id}
         initialDocuments={data.knowledgeDocuments}
+      />
+
+      <TenantChannelsManager
+        tenantId={data.tenant.id}
+        tenantSlug={data.tenant.slug}
+        initialChannels={data.channels}
       />
 
       <TenantEmbedSnippet tenantSlug={data.tenant.slug} />

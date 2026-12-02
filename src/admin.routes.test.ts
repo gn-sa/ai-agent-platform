@@ -706,4 +706,75 @@ describe("Admin REST API", () => {
       await app.close();
     }
   });
+
+  it("should configure tenant channels masking accessToken and verify/receive webhooks", async () => {
+    const { app } = createIsolatedTestContext();
+
+    try {
+      const tenantRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "POST",
+        url: "/api/admin/tenants",
+        payload: { name: "Channel Corp", slug: "channel-corp" }
+      });
+      const tenantId = tenantRes.json().data.id as string;
+
+      const putRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "PUT",
+        url: `/api/admin/tenants/${tenantId}/channels/whatsapp`,
+        payload: {
+          provider: "meta",
+          status: "active",
+          verifyToken: "verify-secret-1",
+          accessToken: "meta-bearer-secret",
+          externalAccountId: "123456789"
+        }
+      });
+      expect(putRes.statusCode).toBe(200);
+      expect(putRes.json().data.hasAccessToken).toBe(true);
+      expect(putRes.body).not.toContain("meta-bearer-secret");
+
+      // PUT sem reenviar accessToken deve preservar hasAccessToken: true
+      const putKeepTokenRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "PUT",
+        url: `/api/admin/tenants/${tenantId}/channels/whatsapp`,
+        payload: {
+          provider: "meta",
+          status: "active",
+          verifyToken: "verify-secret-1",
+          externalAccountId: "123456789"
+        }
+      });
+      expect(putKeepTokenRes.statusCode).toBe(200);
+      expect(putKeepTokenRes.json().data.hasAccessToken).toBe(true);
+
+      const listRes = await app.inject({
+        headers: ADMIN_HEADERS,
+        method: "GET",
+        url: `/api/admin/tenants/${tenantId}/channels`
+      });
+      expect(listRes.statusCode).toBe(200);
+      expect(listRes.json().data).toHaveLength(1);
+      expect(listRes.body).not.toContain("meta-bearer-secret");
+
+      // Webhook GET challenge válido -> 200 text/plain
+      const verifyOk = await app.inject({
+        method: "GET",
+        url: "/api/webhooks/whatsapp/channel-corp?hub.mode=subscribe&hub.verify_token=verify-secret-1&hub.challenge=999888"
+      });
+      expect(verifyOk.statusCode).toBe(200);
+      expect(verifyOk.body).toBe("999888");
+
+      // Webhook GET challenge inválido -> 403
+      const verifyFail = await app.inject({
+        method: "GET",
+        url: "/api/webhooks/whatsapp/channel-corp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=999888"
+      });
+      expect(verifyFail.statusCode).toBe(403);
+    } finally {
+      await app.close();
+    }
+  });
 });

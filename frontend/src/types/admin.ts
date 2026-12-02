@@ -103,3 +103,30 @@ export interface CreateKnowledgeDocumentInput {
   content: string;
   status?: "active" | "inactive";
 }
+
+export type AdminChannelType = "whatsapp" | "instagram" | "telegram";
+export type AdminChannelProvider = "meta" | "evolution" | "telegram";
+export type AdminChannelStatus = "active" | "inactive";
+
+export interface AdminChannelConnection {
+  id: string;
+  tenantId: string;
+  channel: AdminChannelType;
+  provider: AdminChannelProvider;
+  status: AdminChannelStatus;
+  verifyToken: string | null;
+  hasAccessToken: boolean;
+  externalAccountId: string | null;
+  apiBaseUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertChannelConnectionInput {
+  provider: AdminChannelProvider;
+  status: AdminChannelStatus;
+  verifyToken?: string | null;
+  accessToken?: string | null;
+  externalAccountId?: string | null;
+  apiBaseUrl?: string | null;
+}

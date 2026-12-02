@@ -18,6 +18,7 @@ import {
 import { ConversationSessionService } from "../../modules/conversations/conversation-session.service.js";
 import { PrismaConversationSessionRepository } from "../../modules/conversations/prisma-conversation-session.repository.js";
 import { PrismaIpRateLimiter } from "../../shared/http/rate-limit.js";
+import { PrismaChannelRepository } from "../../modules/channels/prisma-channel.repository.js";
 import { PrismaKnowledgeRepository } from "../../modules/knowledge/prisma-knowledge.repository.js";
 import { createPrismaClient, type PrismaDatabaseConnection } from "./prisma.js";
 
@@ -65,6 +66,7 @@ describe("PostgreSQL repositories integration", () => {
   });
 
   beforeEach(async () => {
+    await connection.prisma.channelConnection.deleteMany();
     await connection.prisma.knowledgeChunk.deleteMany();
     await connection.prisma.knowledgeDocument.deleteMany();
     await connection.prisma.conversationSession.deleteMany();
@@ -326,5 +328,61 @@ describe("PostgreSQL repositories integration", () => {
     expect(await knowledgeRepo.deleteDocument(tenantB.id, docA.id)).toBe(false);
     expect(await knowledgeRepo.deleteDocument(tenantA.id, docA.id)).toBe(true);
     await expect(knowledgeRepo.listDocumentsByTenant(tenantA.id)).resolves.toEqual([]);
+  });
+
+  it("should persist and upsert channel connections and find open visitor conversations in PostgreSQL", async () => {
+    const channelRepo = new PrismaChannelRepository(connection.prisma);
+    const convRepo = new PrismaConversationRepository(connection.prisma);
+    const tenant = await tenantService.createTenant({
+      name: "PG Channel Corp",
+      slug: "pg-channel-corp"
+    });
+    const agent = await agentService.createAgent({
+      tenantId: tenant.id,
+      name: "PG Channel Bot",
+      instructions: "Help.",
+      model: "gpt-4o-mini"
+    });
+
+    const created = await channelRepo.upsert(tenant.id, "whatsapp", {
+      provider: "meta",
+      status: "active",
+      verifyToken: "vt-1",
+      accessToken: "secret-1",
+      externalAccountId: "phone-1"
+    });
+    expect(created.accessToken).toBe("secret-1");
+
+    const updated = await channelRepo.upsert(tenant.id, "whatsapp", {
+      provider: "evolution",
+      status: "active",
+      apiBaseUrl: "https://evo.example.com"
+    });
+    expect(updated.provider).toBe("evolution");
+    expect(updated.accessToken).toBe("secret-1");
+
+    const listed = await channelRepo.listByTenant(tenant.id);
+    expect(listed).toHaveLength(1);
+
+    const conv = await convRepo.create({
+      tenantId: tenant.id,
+      agentId: agent.id,
+      channel: "whatsapp",
+      visitorId: "5511999991234"
+    });
+    const foundOpen = await convRepo.findLatestOpenByVisitor(
+      tenant.id,
+      "whatsapp",
+      "5511999991234"
+    );
+    expect(foundOpen?.id).toBe(conv.id);
+
+    await convRepo.close(tenant.id, conv.id);
+    const foundAfterClose = await convRepo.findLatestOpenByVisitor(
+      tenant.id,
+      "whatsapp",
+      "5511999991234"
+    );
+    expect(foundAfterClose).toBeNull();
   });
 });

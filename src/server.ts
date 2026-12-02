@@ -13,6 +13,9 @@ import { ConversationSessionService } from "./modules/conversations/conversation
 import { ConversationService } from "./modules/conversations/conversation.service.js";
 import { PrismaConversationMessageRepository } from "./modules/conversations/prisma-conversation-message.repository.js";
 import { PrismaConversationSessionRepository } from "./modules/conversations/prisma-conversation-session.repository.js";
+import { HttpChannelOutboundDispatcher } from "./modules/channels/channel-outbound.dispatcher.js";
+import { ChannelService } from "./modules/channels/channel.service.js";
+import { PrismaChannelRepository } from "./modules/channels/prisma-channel.repository.js";
 import { PrismaConversationRepository } from "./modules/conversations/prisma-conversation.repository.js";
 import { KnowledgeService } from "./modules/knowledge/knowledge.service.js";
 import { PrismaKnowledgeRepository } from "./modules/knowledge/prisma-knowledge.repository.js";
@@ -69,6 +72,15 @@ function createDatabaseDependencies(
     toolService,
     { tenantQuotaLimiter, knowledgeService }
   );
+  const channelRepository = new PrismaChannelRepository(connection.prisma);
+  const channelService = new ChannelService(
+    channelRepository,
+    tenantService,
+    agentService,
+    conversationService,
+    agentEngineService,
+    new HttpChannelOutboundDispatcher()
+  );
 
   return {
     tenantService,
@@ -80,7 +92,8 @@ function createDatabaseDependencies(
     chatRateLimiter,
     toolRegistry,
     aiService,
-    knowledgeService
+    knowledgeService,
+    channelService
   };
 }
 

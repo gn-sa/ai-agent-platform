@@ -9,6 +9,13 @@ import { registerModelAdminRoutes } from "./modules/ai/model.routes.js";
 import { GeminiProvider } from "./modules/ai/providers/gemini.provider.js";
 import { OpenAIProvider } from "./modules/ai/providers/openai.provider.js";
 import { registerPublicChatRoutes } from "./modules/channels/chat.routes.js";
+import { HttpChannelOutboundDispatcher } from "./modules/channels/channel-outbound.dispatcher.js";
+import {
+  registerChannelAdminRoutes,
+  registerChannelWebhookRoutes
+} from "./modules/channels/channel.routes.js";
+import { ChannelService } from "./modules/channels/channel.service.js";
+import { InMemoryChannelRepository } from "./modules/channels/in-memory-channel.repository.js";
 import {
   InMemoryConversationLockManager,
   type ConversationLockManager
@@ -48,6 +55,7 @@ export interface AppDependencies {
   toolRegistry: ToolRegistry;
   aiService?: AIService | undefined;
   knowledgeService?: KnowledgeService | undefined;
+  channelService?: ChannelService | undefined;
   adminApiKey?: string | undefined;
   nodeEnv?: string | undefined;
   openAiApiKey?: string | undefined;
@@ -97,6 +105,15 @@ function createDefaultDependencies(
     toolService,
     { knowledgeService }
   );
+  const channelRepository = new InMemoryChannelRepository();
+  const channelService = new ChannelService(
+    channelRepository,
+    tenantService,
+    agentService,
+    conversationService,
+    agentEngineService,
+    new HttpChannelOutboundDispatcher()
+  );
 
   return {
     tenantService,
@@ -108,7 +125,8 @@ function createDefaultDependencies(
     chatRateLimiter,
     toolRegistry,
     aiService,
-    knowledgeService
+    knowledgeService,
+    channelService
   };
 }
 
@@ -152,6 +170,21 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
     (dependencies?.tenantService
       ? new KnowledgeService(new InMemoryKnowledgeRepository(), tenantService)
       : defaults!.knowledgeService!);
+  const channelService =
+    dependencies?.channelService ??
+    (dependencies?.tenantService ||
+    dependencies?.agentService ||
+    dependencies?.conversationService ||
+    dependencies?.agentEngineService
+      ? new ChannelService(
+          new InMemoryChannelRepository(),
+          tenantService,
+          agentService,
+          conversationService,
+          agentEngineService,
+          new HttpChannelOutboundDispatcher()
+        )
+      : defaults!.channelService!);
 
   const trimmedKey = dependencies?.adminApiKey?.trim();
   const corsAllowedOrigins = dependencies?.corsAllowedOrigins ?? [];
@@ -189,7 +222,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
       callback(null, corsAllowedOrigins.includes(origin));
     },
     credentials: false,
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "x-admin-api-key", "x-visitor-session"]
   });
 
@@ -218,6 +251,13 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
   );
 
   app.register(
+    async (webhookApp) => {
+      registerChannelWebhookRoutes(webhookApp, channelService);
+    },
+    { prefix: "/api/webhooks" }
+  );
+
+  app.register(
     async (adminApp) => {
       registerAdminAuthHook(adminApp, trimmedKey);
       registerTenantAdminRoutes(adminApp, tenantService);
@@ -226,6 +266,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
       registerToolAdminRoutes(adminApp, toolRegistry);
       registerModelAdminRoutes(adminApp, aiService);
       registerKnowledgeAdminRoutes(adminApp, knowledgeService);
+      registerChannelAdminRoutes(adminApp, channelService);
     },
     { prefix: "/api/admin" }
   );

@@ -1003,3 +1003,38 @@ body {
   word-break: break-word;
   line-height: 1.5;
 }
+
+.admin-channels-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.admin-channel-card {
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background-color: #f9fafb;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-webhook-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-webhook-url {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  font-size: 0.75rem;
+  color: #111827;
+  overflow-x: auto;
+  white-space: nowrap;
+}

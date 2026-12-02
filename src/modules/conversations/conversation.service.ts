@@ -40,8 +40,27 @@ export class ConversationService {
     return this.conversationRepository.create({
       tenantId: input.tenantId,
       agentId: agent.id,
-      channel: input.channel
+      channel: input.channel,
+      ...(input.visitorId ? { visitorId: input.visitorId } : {})
     });
+  }
+
+  async findOrCreateOpenConversationForChannel(input: {
+    tenantId: string;
+    agentId: string;
+    channel: string;
+    visitorId: string;
+  }): Promise<Conversation> {
+    const existing = await this.conversationRepository.findLatestOpenByVisitor(
+      input.tenantId,
+      input.channel,
+      input.visitorId
+    );
+    if (existing) {
+      return existing;
+    }
+
+    return this.createConversation(input);
   }
 
   async getConversationById(

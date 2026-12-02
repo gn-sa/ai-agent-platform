@@ -15,6 +15,7 @@ export class PrismaConversationRepository implements ConversationRepository {
         tenantId: input.tenantId,
         agentId: input.agentId,
         channel: input.channel,
+        ...(input.visitorId ? { visitorId: input.visitorId } : {}),
         status: "open"
       }
     });
@@ -33,6 +34,22 @@ export class PrismaConversationRepository implements ConversationRepository {
     return this.prisma.conversation.findMany({
       where: { tenantId },
       orderBy: { createdAt: "asc" }
+    });
+  }
+
+  async findLatestOpenByVisitor(
+    tenantId: string,
+    channel: string,
+    visitorId: string
+  ): Promise<Conversation | null> {
+    return this.prisma.conversation.findFirst({
+      where: {
+        tenantId,
+        channel,
+        visitorId,
+        status: "open"
+      },
+      orderBy: { createdAt: "desc" }
     });
   }
 

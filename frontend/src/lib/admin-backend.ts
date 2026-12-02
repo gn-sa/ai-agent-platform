@@ -8,6 +8,7 @@ import {
 } from "@/lib/admin-auth";
 import type {
   AdminAgent,
+  AdminChannelConnection,
   AdminConversation,
   AdminKnowledgeDocument,
   AdminModelCatalogItem,
@@ -34,6 +35,7 @@ export interface AdminTenantDetailData {
   models: AdminModelCatalogItem[];
   tools: AdminToolCatalogItem[];
   knowledgeDocuments: AdminKnowledgeDocument[];
+  channels: AdminChannelConnection[];
   notFound: boolean;
   backendError: string | null;
 }
@@ -145,6 +147,7 @@ export async function fetchAdminTenantDetailData(
       models: [],
       tools: [],
       knowledgeDocuments: [],
+      channels: [],
       notFound: true,
       backendError: null
     };
@@ -158,6 +161,7 @@ export async function fetchAdminTenantDetailData(
       models: [],
       tools: [],
       knowledgeDocuments: [],
+      channels: [],
       notFound: false,
       backendError: "A chave administrativa não está configurada no servidor."
     };
@@ -169,7 +173,7 @@ export async function fetchAdminTenantDetailData(
       adminApiKey
     );
 
-    const [agent, models, tools, knowledgeDocuments] = await Promise.all([
+    const [agent, models, tools, knowledgeDocuments, channels] = await Promise.all([
       fetchBackendResource<AdminAgent>(`tenants/${tenantId}/agents`, adminApiKey).catch(
         (error: unknown) => {
           if (error instanceof BackendHttpError && error.status === 404) {
@@ -183,6 +187,10 @@ export async function fetchAdminTenantDetailData(
       fetchBackendResource<AdminKnowledgeDocument[]>(
         `tenants/${tenantId}/knowledge`,
         adminApiKey
+      ),
+      fetchBackendResource<AdminChannelConnection[]>(
+        `tenants/${tenantId}/channels`,
+        adminApiKey
       )
     ]);
 
@@ -192,6 +200,7 @@ export async function fetchAdminTenantDetailData(
       models,
       tools,
       knowledgeDocuments,
+      channels,
       notFound: false,
       backendError: null
     };
@@ -203,6 +212,7 @@ export async function fetchAdminTenantDetailData(
         models: [],
         tools: [],
         knowledgeDocuments: [],
+        channels: [],
         notFound: true,
         backendError: null
       };
@@ -214,6 +224,7 @@ export async function fetchAdminTenantDetailData(
       models: [],
       tools: [],
       knowledgeDocuments: [],
+      channels: [],
       notFound: false,
       backendError: formatBackendErrorMessage(error)
     };

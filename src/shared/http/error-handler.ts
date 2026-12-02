@@ -16,6 +16,7 @@ import {
   ConversationNotFoundError
 } from "../../modules/conversations/conversation.errors.js";
 import { ConversationBusyError } from "../../modules/conversations/conversation-lock.js";
+import { WebhookForbiddenError } from "../../modules/channels/channel.errors.js";
 import { KnowledgeDocumentNotFoundError } from "../../modules/knowledge/knowledge.errors.js";
 import {
   TenantAlreadyExistsError,
@@ -53,7 +54,11 @@ function mapDomainError(error: Error): ErrorMapping | null {
     return { statusCode: 409, code: "CONFLICT" };
   }
 
-  if (error instanceof TenantInactiveError || error instanceof AgentInactiveError) {
+  if (
+    error instanceof TenantInactiveError ||
+    error instanceof AgentInactiveError ||
+    error instanceof WebhookForbiddenError
+  ) {
     return { statusCode: 403, code: "FORBIDDEN" };
   }
 

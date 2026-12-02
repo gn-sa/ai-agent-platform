@@ -1,6 +1,8 @@
 import type {
   AdminAgent,
   AdminAuthResponse,
+  AdminChannelConnection,
+  AdminChannelType,
   AdminConversation,
   AdminConversationMessage,
   AdminKnowledgeDocument,
@@ -11,7 +13,8 @@ import type {
   CreateKnowledgeDocumentInput,
   CreateTenantInput,
   UpdateAgentInput,
-  UpdateTenantInput
+  UpdateTenantInput,
+  UpsertChannelConnectionInput
 } from "@/types/admin";
 
 export class AdminApiError extends Error {
@@ -280,6 +283,31 @@ export async function deleteTenantKnowledge(
     `/api/admin/tenants/${encodeURIComponent(tenantId)}/knowledge/${encodeURIComponent(documentId)}`,
     { method: "DELETE" }
   );
+}
+
+export async function listTenantChannels(
+  tenantId: string
+): Promise<AdminChannelConnection[]> {
+  const payload = await requestJson<{ data: AdminChannelConnection[] }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/channels`,
+    { method: "GET" }
+  );
+  return payload.data;
+}
+
+export async function upsertTenantChannel(
+  tenantId: string,
+  channel: AdminChannelType,
+  input: UpsertChannelConnectionInput
+): Promise<AdminChannelConnection> {
+  const payload = await requestJson<{ data: AdminChannelConnection }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/channels/${encodeURIComponent(channel)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input)
+    }
+  );
+  return payload.data;
 }
 
 export const listAdminTenants = listTenants;
