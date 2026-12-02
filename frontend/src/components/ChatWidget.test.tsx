@@ -295,4 +295,31 @@ describe("ChatWidget", () => {
       });
     }
   });
+
+  it("should handle aiPaused=true with assistantMessage=null without crashing and show continuity notice", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        data: {
+          conversationId: "conv-paused-1",
+          sessionToken: "token-paused-1",
+          expiresAt: "2026-12-03T00:00:00.000Z",
+          aiPaused: true,
+          message: null
+        }
+      })
+    );
+
+    render(<ChatWidget tenantSlug="mao-de-cera" />);
+
+    const input = screen.getByLabelText("Mensagem");
+    fireEvent.change(input, { target: { value: "Quero fechar meu pedido" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Quero fechar meu pedido")).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Seu atendimento já foi encaminhado para nossa equipe e continuará por aqui mesmo."
+      );
+    });
+  });
 });

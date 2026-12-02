@@ -365,7 +365,7 @@ describe("Stage 12 — Agent Configuration & Management API", () => {
       expect(generateMock).toHaveBeenCalledWith(
         expect.objectContaining({
           model: "gpt-4.1-mini",
-          instructions: "New custom instructions",
+          instructions: expect.stringContaining("New custom instructions"),
           tools: [
             expect.objectContaining({
               name: "get_current_time"

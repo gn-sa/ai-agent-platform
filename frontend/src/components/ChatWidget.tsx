@@ -14,6 +14,7 @@ export function ChatWidget({ tenantSlug, isEmbedded = false }: ChatWidgetProps) 
     messages,
     isLoadingHistory,
     isSending,
+    aiPaused,
     error,
     sessionExpired,
     hasActiveConversation,
@@ -80,6 +81,12 @@ export function ChatWidget({ tenantSlug, isEmbedded = false }: ChatWidgetProps) 
           isLoadingHistory={isLoadingHistory}
           isSending={isSending}
         />
+
+        {aiPaused ? (
+          <div className="chat-handoff-notice" role="status">
+            Seu atendimento já foi encaminhado para nossa equipe e continuará por aqui mesmo.
+          </div>
+        ) : null}
 
         <ChatComposer
           disabled={isSending || isLoadingHistory}

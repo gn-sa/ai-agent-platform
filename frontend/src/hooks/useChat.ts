@@ -17,6 +17,7 @@ export interface UseChatResult {
   messages: ChatMessage[];
   isLoadingHistory: boolean;
   isSending: boolean;
+  aiPaused: boolean;
   error: string | null;
   sessionExpired: boolean;
   hasActiveConversation: boolean;
@@ -30,12 +31,14 @@ export function useChat(tenantSlug: string): UseChatResult {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
+  const [aiPaused, setAiPaused] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
     setMessages([]);
+    setAiPaused(false);
     setError(null);
     setSessionExpired(false);
 
@@ -131,7 +134,11 @@ export function useChat(tenantSlug: string): UseChatResult {
           setSession(newSession);
         }
 
-        setMessages((prev) => [...prev, result.message]);
+        const assistantMessage = result.message;
+        if (assistantMessage !== null && assistantMessage !== undefined) {
+          setMessages((prev) => [...prev, assistantMessage]);
+        }
+        setAiPaused(Boolean(result.aiPaused) || assistantMessage == null);
         return true;
       } catch (err) {
         setMessages((prev) => prev.filter((msg) => msg.id !== optimisticId));
@@ -159,6 +166,7 @@ export function useChat(tenantSlug: string): UseChatResult {
     clearChatSession(tenantSlug);
     setSession(null);
     setMessages([]);
+    setAiPaused(false);
     setError(null);
     setSessionExpired(false);
   }, [tenantSlug]);
@@ -171,6 +179,7 @@ export function useChat(tenantSlug: string): UseChatResult {
     messages,
     isLoadingHistory,
     isSending,
+    aiPaused,
     error,
     sessionExpired,
     hasActiveConversation: session !== null,

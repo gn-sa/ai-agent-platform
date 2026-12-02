@@ -22,8 +22,14 @@ import { PrismaKnowledgeRepository } from "./modules/knowledge/prisma-knowledge.
 import { PrismaTenantRepository } from "./modules/tenants/prisma-tenant.repository.js";
 import { TenantService } from "./modules/tenants/tenant.service.js";
 import { getCurrentTimeTool } from "./modules/tools/examples/get-current-time.tool.js";
+import { registerBusinessTools } from "./modules/tools/business-tools.js";
 import { ToolRegistry } from "./modules/tools/tool.registry.js";
 import { ToolService } from "./modules/tools/tool.service.js";
+import { CalendarService } from "./modules/calendar/calendar.service.js";
+import { FetchGoogleCalendarClient } from "./modules/calendar/google-calendar.client.js";
+import { PrismaCalendarRepository } from "./modules/calendar/prisma-calendar.repository.js";
+import { LeadService } from "./modules/leads/lead.service.js";
+import { PrismaLeadRepository } from "./modules/leads/prisma-lead.repository.js";
 import { PrismaIpRateLimiter } from "./shared/http/rate-limit.js";
 
 function createDatabaseDependencies(
@@ -81,6 +87,31 @@ function createDatabaseDependencies(
     agentEngineService,
     new HttpChannelOutboundDispatcher()
   );
+  const leadService = new LeadService(
+    new PrismaLeadRepository(connection.prisma),
+    tenantService
+  );
+  const calendarService = new CalendarService(
+    new PrismaCalendarRepository(connection.prisma),
+    tenantService,
+    new FetchGoogleCalendarClient({
+      clientId: env.GOOGLE_CLIENT_ID,
+      clientSecret: env.GOOGLE_CLIENT_SECRET,
+      redirectUri: env.GOOGLE_REDIRECT_URI
+    }),
+    {
+      clientId: env.GOOGLE_CLIENT_ID,
+      clientSecret: env.GOOGLE_CLIENT_SECRET,
+      redirectUri: env.GOOGLE_REDIRECT_URI,
+      stateSecret: env.ADMIN_API_KEY,
+      adminFrontendUrl: env.ADMIN_FRONTEND_URL
+    }
+  );
+  registerBusinessTools(toolRegistry, {
+    conversationService,
+    leadService,
+    calendarService
+  });
 
   return {
     tenantService,
@@ -93,7 +124,9 @@ function createDatabaseDependencies(
     toolRegistry,
     aiService,
     knowledgeService,
-    channelService
+    channelService,
+    leadService,
+    calendarService
   };
 }
 

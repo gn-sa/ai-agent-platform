@@ -74,6 +74,10 @@ export interface AdminConversation {
   agentId: string;
   channel: string;
   status: AdminConversationStatus;
+  aiPaused?: boolean;
+  handoffRequestedAt?: string | null;
+  handoffReason?: string | null;
+  handoffSummary?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -129,4 +133,41 @@ export interface UpsertChannelConnectionInput {
   accessToken?: string | null;
   externalAccountId?: string | null;
   apiBaseUrl?: string | null;
+}
+
+export type AdminQualificationLevel = "hot" | "warm" | "cold";
+
+export interface AdminLeadSummary {
+  id: string;
+  tenantId: string;
+  conversationId: string;
+  channel: string;
+  contactName: string | null;
+  contactInfo: string | null;
+  interest: string;
+  qualificationLevel: AdminQualificationLevel;
+  summary: string;
+  createdAt: string;
+}
+
+export interface AdminTenantCalendar {
+  tenantId: string;
+  provider: string;
+  status: "connected" | "disconnected";
+  calendarId: string;
+  businessHoursStart: string;
+  businessHoursEnd: string;
+  slotDurationMinutes: number;
+  timezone: string;
+  oauthConfigured: boolean;
+  updatedAt: string | null;
+}
+
+export interface UpdateTenantCalendarInput {
+  status?: "connected" | "disconnected";
+  calendarId?: string;
+  businessHoursStart?: string;
+  businessHoursEnd?: string;
+  slotDurationMinutes?: number;
+  timezone?: string;
 }

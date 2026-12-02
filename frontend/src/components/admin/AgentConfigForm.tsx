@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { AGENT_TEMPLATES } from "@/lib/agent-templates";
 import { AdminApiError, createAgent, updateAgent } from "@/services/admin-api";
 import type {
   AdminAgent,
@@ -52,12 +53,29 @@ export function AgentConfigForm({
     initialAgent?.allowedTools ?? []
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const isEditMode = agent !== null;
   const hasCustomCurrentModel =
     model.length > 0 && !models.some((catalogModel) => catalogModel.id === model);
+
+  function handleApplyTemplate(templateId: string) {
+    setSelectedTemplateId(templateId);
+    const template = AGENT_TEMPLATES.find((t) => t.id === templateId);
+    if (!template) {
+      return;
+    }
+
+    setInstructions(template.instructions);
+    const availableToolNames = new Set(tools.map((t) => t.name));
+    setAllowedTools(
+      tools.length > 0
+        ? template.allowedTools.filter((name) => availableToolNames.has(name))
+        : [...template.allowedTools]
+    );
+  }
 
   function toggleTool(toolName: string) {
     setAllowedTools((prev) =>
@@ -168,6 +186,26 @@ export function AgentConfigForm({
       </div>
 
       <form className="admin-form" onSubmit={handleSubmit} noValidate>
+        <div className="admin-field">
+          <label htmlFor="agent-template" className="admin-label">
+            Modelo de Agente (Template)
+          </label>
+          <select
+            id="agent-template"
+            className="admin-select"
+            value={selectedTemplateId}
+            onChange={(event) => handleApplyTemplate(event.target.value)}
+            disabled={isSubmitting}
+          >
+            <option value="">Selecionar modelo pronto (opcional)...</option>
+            {AGENT_TEMPLATES.map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>
+                {tpl.label} — {tpl.description}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div className="admin-form-row">
           <div className="admin-field">
             <label htmlFor="agent-name" className="admin-label">

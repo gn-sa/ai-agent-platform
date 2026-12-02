@@ -92,12 +92,15 @@ export function registerPublicChatRoutes(
         return reply.status(200).send({
           data: {
             conversationId: conversation.id,
-            message: {
-              id: result.assistantMessage.id,
-              role: result.assistantMessage.role,
-              content: result.assistantMessage.content,
-              createdAt: result.assistantMessage.createdAt
-            }
+            ...(result.aiPaused ? { aiPaused: true } : {}),
+            message: result.assistantMessage
+              ? {
+                  id: result.assistantMessage.id,
+                  role: result.assistantMessage.role,
+                  content: result.assistantMessage.content,
+                  createdAt: result.assistantMessage.createdAt
+                }
+              : null
           }
         });
       } finally {
@@ -126,12 +129,15 @@ export function registerPublicChatRoutes(
           conversationId: conversation.id,
           sessionToken: session.sessionToken,
           expiresAt: session.expiresAt,
-          message: {
-            id: result.assistantMessage.id,
-            role: result.assistantMessage.role,
-            content: result.assistantMessage.content,
-            createdAt: result.assistantMessage.createdAt
-          }
+          ...(result.aiPaused ? { aiPaused: true } : {}),
+          message: result.assistantMessage
+            ? {
+                id: result.assistantMessage.id,
+                role: result.assistantMessage.role,
+                content: result.assistantMessage.content,
+                createdAt: result.assistantMessage.createdAt
+              }
+            : null
         }
       });
     } finally {

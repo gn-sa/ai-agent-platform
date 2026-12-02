@@ -12,6 +12,10 @@ const conversationParamsSchema = z.object({
   conversationId: z.string().uuid("Invalid conversationId format")
 });
 
+const resumeAiParamsSchema = z.object({
+  conversationId: z.string().uuid("Invalid conversationId format")
+});
+
 export function registerConversationAdminRoutes(
   app: FastifyInstance,
   conversationService: ConversationService
@@ -66,5 +70,16 @@ export function registerConversationAdminRoutes(
     );
 
     return reply.status(200).send({ data: closed });
+  });
+
+  app.post("/conversations/:conversationId/resume-ai", async (request, reply) => {
+    const params = validateSchema(
+      resumeAiParamsSchema,
+      request.params,
+      "Invalid route parameters"
+    );
+    const resumed = await conversationService.resumeAi(params.conversationId);
+
+    return reply.status(200).send({ data: resumed });
   });
 }

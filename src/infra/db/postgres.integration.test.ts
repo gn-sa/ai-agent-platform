@@ -19,7 +19,9 @@ import { ConversationSessionService } from "../../modules/conversations/conversa
 import { PrismaConversationSessionRepository } from "../../modules/conversations/prisma-conversation-session.repository.js";
 import { PrismaIpRateLimiter } from "../../shared/http/rate-limit.js";
 import { PrismaChannelRepository } from "../../modules/channels/prisma-channel.repository.js";
+import { PrismaCalendarRepository } from "../../modules/calendar/prisma-calendar.repository.js";
 import { PrismaKnowledgeRepository } from "../../modules/knowledge/prisma-knowledge.repository.js";
+import { PrismaLeadRepository } from "../../modules/leads/prisma-lead.repository.js";
 import { createPrismaClient, type PrismaDatabaseConnection } from "./prisma.js";
 
 function resolveTestDatabaseUrl(): string {
@@ -66,6 +68,8 @@ describe("PostgreSQL repositories integration", () => {
   });
 
   beforeEach(async () => {
+    await connection.prisma.leadSummary.deleteMany();
+    await connection.prisma.tenantCalendarIntegration.deleteMany();
     await connection.prisma.channelConnection.deleteMany();
     await connection.prisma.knowledgeChunk.deleteMany();
     await connection.prisma.knowledgeDocument.deleteMany();
@@ -384,5 +388,69 @@ describe("PostgreSQL repositories integration", () => {
       "5511999991234"
     );
     expect(foundAfterClose).toBeNull();
+  });
+
+  it("should persist LeadSummary, TenantCalendarIntegration and aiPaused/resumeAi in PostgreSQL", async () => {
+    const leadRepo = new PrismaLeadRepository(connection.prisma);
+    const calendarRepo = new PrismaCalendarRepository(connection.prisma);
+    const convRepo = new PrismaConversationRepository(connection.prisma);
+
+    const tenant = await tenantService.createTenant({
+      name: "PG Stage 24",
+      slug: "pg-stage-24"
+    });
+    const agent = await agentService.createAgent({
+      tenantId: tenant.id,
+      name: "PG Bot 24",
+      instructions: "Help.",
+      model: "gpt-4o-mini"
+    });
+    const conv = await convRepo.create({
+      tenantId: tenant.id,
+      agentId: agent.id,
+      channel: "web"
+    });
+
+    // Handoff + resumeAi
+    const handedOff = await convRepo.requestHandoff(
+      tenant.id,
+      conv.id,
+      "Dúvida financeira",
+      "Solicitou boleto parcelado."
+    );
+    expect(handedOff?.aiPaused).toBe(true);
+    expect(handedOff?.handoffReason).toBe("Dúvida financeira");
+
+    const resumed = await convRepo.resumeAiById(conv.id);
+    expect(resumed?.aiPaused).toBe(false);
+
+    // LeadSummary
+    const lead = await leadRepo.create({
+      tenantId: tenant.id,
+      conversationId: conv.id,
+      channel: "web",
+      contactName: "Ana",
+      contactInfo: "ana@example.com",
+      interest: "Consultoria",
+      qualificationLevel: "hot",
+      summary: "Quer fechar esta semana."
+    });
+    const listedLeads = await leadRepo.listByTenant(tenant.id);
+    expect(listedLeads.map((l) => l.id)).toEqual([lead.id]);
+
+    // TenantCalendarIntegration
+    const savedCal = await calendarRepo.saveTokens(tenant.id, {
+      accessToken: "pg-acc",
+      refreshToken: "pg-ref",
+      tokenExpiresAt: new Date(Date.now() + 3600_000)
+    });
+    expect(savedCal.status).toBe("connected");
+    expect(savedCal.refreshToken).toBe("pg-ref");
+
+    const disconnectedCal = await calendarRepo.upsertConfig(tenant.id, {
+      status: "disconnected"
+    });
+    expect(disconnectedCal.status).toBe("disconnected");
+    expect(disconnectedCal.refreshToken).toBeNull();
   });
 });

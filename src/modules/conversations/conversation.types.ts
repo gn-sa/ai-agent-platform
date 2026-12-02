@@ -7,6 +7,10 @@ export interface Conversation {
   channel: string;
   visitorId?: string | null;
   status: ConversationStatus;
+  aiPaused: boolean;
+  handoffRequestedAt?: Date | null;
+  handoffReason?: string | null;
+  handoffSummary?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -47,6 +51,13 @@ export interface ConversationRepository {
     channel: string,
     visitorId: string
   ): Promise<Conversation | null>;
+  requestHandoff(
+    tenantId: string,
+    conversationId: string,
+    reason: string,
+    summary: string
+  ): Promise<Conversation | null>;
+  resumeAiById(conversationId: string): Promise<Conversation | null>;
   close(tenantId: string, conversationId: string): Promise<Conversation | null>;
 }
 

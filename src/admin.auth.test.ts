@@ -159,6 +159,26 @@ describe("Admin API Key Authentication", () => {
       {
         method: "PUT",
         url: `/api/admin/tenants/${tenantId}/channels/whatsapp`
+      },
+      {
+        method: "POST",
+        url: `/api/admin/conversations/${conversationId}/resume-ai`
+      },
+      {
+        method: "GET",
+        url: `/api/admin/tenants/${tenantId}/calendar`
+      },
+      {
+        method: "GET",
+        url: `/api/admin/tenants/${tenantId}/calendar/connect-url`
+      },
+      {
+        method: "PUT",
+        url: `/api/admin/tenants/${tenantId}/calendar`
+      },
+      {
+        method: "GET",
+        url: `/api/admin/tenants/${tenantId}/leads`
       }
     ];
 

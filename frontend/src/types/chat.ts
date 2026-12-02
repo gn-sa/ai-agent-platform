@@ -17,7 +17,8 @@ export interface SendChatMessageResponse {
   conversationId: string;
   sessionToken?: string;
   expiresAt?: string;
-  message: ChatMessage;
+  aiPaused?: boolean;
+  message: ChatMessage | null;
 }
 
 export interface GetChatHistoryResponse {

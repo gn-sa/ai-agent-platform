@@ -6,13 +6,16 @@ import type {
   AdminConversation,
   AdminConversationMessage,
   AdminKnowledgeDocument,
+  AdminLeadSummary,
   AdminModelCatalogItem,
   AdminTenant,
+  AdminTenantCalendar,
   AdminToolCatalogItem,
   CreateAgentInput,
   CreateKnowledgeDocumentInput,
   CreateTenantInput,
   UpdateAgentInput,
+  UpdateTenantCalendarInput,
   UpdateTenantInput,
   UpsertChannelConnectionInput
 } from "@/types/admin";
@@ -306,6 +309,56 @@ export async function upsertTenantChannel(
       method: "PUT",
       body: JSON.stringify(input)
     }
+  );
+  return payload.data;
+}
+
+export async function resumeConversationAi(
+  conversationId: string
+): Promise<AdminConversation> {
+  const payload = await requestJson<{ data: AdminConversation }>(
+    `/api/admin/conversations/${encodeURIComponent(conversationId)}/resume-ai`,
+    { method: "POST" }
+  );
+  return payload.data;
+}
+
+export async function getTenantCalendar(
+  tenantId: string
+): Promise<AdminTenantCalendar> {
+  const payload = await requestJson<{ data: AdminTenantCalendar }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/calendar`,
+    { method: "GET" }
+  );
+  return payload.data;
+}
+
+export async function getCalendarConnectUrl(tenantId: string): Promise<string> {
+  const payload = await requestJson<{ data: { url: string } }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/calendar/connect-url`,
+    { method: "GET" }
+  );
+  return payload.data.url;
+}
+
+export async function updateTenantCalendar(
+  tenantId: string,
+  input: UpdateTenantCalendarInput
+): Promise<AdminTenantCalendar> {
+  const payload = await requestJson<{ data: AdminTenantCalendar }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/calendar`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input)
+    }
+  );
+  return payload.data;
+}
+
+export async function listTenantLeads(tenantId: string): Promise<AdminLeadSummary[]> {
+  const payload = await requestJson<{ data: AdminLeadSummary[] }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/leads`,
+    { method: "GET" }
   );
   return payload.data;
 }

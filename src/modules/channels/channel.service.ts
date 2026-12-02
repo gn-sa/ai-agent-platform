@@ -150,11 +150,13 @@ export class ChannelService {
         userMessage: msg.text
       });
 
-      await this.outboundDispatcher.sendText({
-        connection,
-        externalSenderId: msg.externalSenderId,
-        text: turn.assistantMessage.content
-      });
+      if (!turn.aiPaused && turn.assistantMessage) {
+        await this.outboundDispatcher.sendText({
+          connection,
+          externalSenderId: msg.externalSenderId,
+          text: turn.assistantMessage.content
+        });
+      }
     }
 
     return { processed: inboundMessages.length };

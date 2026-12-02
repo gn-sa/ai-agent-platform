@@ -33,9 +33,20 @@ import { InMemoryTenantRepository } from "./modules/tenants/in-memory-tenant.rep
 import { registerTenantAdminRoutes } from "./modules/tenants/tenant.routes.js";
 import { TenantService } from "./modules/tenants/tenant.service.js";
 import { getCurrentTimeTool } from "./modules/tools/examples/get-current-time.tool.js";
+import { registerBusinessTools } from "./modules/tools/business-tools.js";
 import { ToolRegistry } from "./modules/tools/tool.registry.js";
 import { registerToolAdminRoutes } from "./modules/tools/tool.routes.js";
 import { ToolService } from "./modules/tools/tool.service.js";
+import { CalendarService } from "./modules/calendar/calendar.service.js";
+import {
+  registerCalendarAdminRoutes,
+  registerGoogleOAuthWebhookRoutes
+} from "./modules/calendar/calendar.routes.js";
+import { FetchGoogleCalendarClient } from "./modules/calendar/google-calendar.client.js";
+import { InMemoryCalendarRepository } from "./modules/calendar/in-memory-calendar.repository.js";
+import { InMemoryLeadRepository } from "./modules/leads/in-memory-lead.repository.js";
+import { registerLeadAdminRoutes } from "./modules/leads/lead.routes.js";
+import { LeadService } from "./modules/leads/lead.service.js";
 import { registerAdminAuthHook } from "./shared/http/admin-auth.js";
 import { registerErrorHandler } from "./shared/http/error-handler.js";
 import {
@@ -56,6 +67,8 @@ export interface AppDependencies {
   aiService?: AIService | undefined;
   knowledgeService?: KnowledgeService | undefined;
   channelService?: ChannelService | undefined;
+  leadService?: LeadService | undefined;
+  calendarService?: CalendarService | undefined;
   adminApiKey?: string | undefined;
   nodeEnv?: string | undefined;
   openAiApiKey?: string | undefined;
@@ -114,6 +127,17 @@ function createDefaultDependencies(
     agentEngineService,
     new HttpChannelOutboundDispatcher()
   );
+  const leadService = new LeadService(new InMemoryLeadRepository(), tenantService);
+  const calendarService = new CalendarService(
+    new InMemoryCalendarRepository(),
+    tenantService,
+    new FetchGoogleCalendarClient({})
+  );
+  registerBusinessTools(toolRegistry, {
+    conversationService,
+    leadService,
+    calendarService
+  });
 
   return {
     tenantService,
@@ -126,7 +150,9 @@ function createDefaultDependencies(
     toolRegistry,
     aiService,
     knowledgeService,
-    channelService
+    channelService,
+    leadService,
+    calendarService
   };
 }
 
@@ -185,6 +211,20 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
           new HttpChannelOutboundDispatcher()
         )
       : defaults!.channelService!);
+  const leadService =
+    dependencies?.leadService ??
+    (dependencies?.tenantService
+      ? new LeadService(new InMemoryLeadRepository(), tenantService)
+      : defaults!.leadService!);
+  const calendarService =
+    dependencies?.calendarService ??
+    (dependencies?.tenantService
+      ? new CalendarService(
+          new InMemoryCalendarRepository(),
+          tenantService,
+          new FetchGoogleCalendarClient({})
+        )
+      : defaults!.calendarService!);
 
   const trimmedKey = dependencies?.adminApiKey?.trim();
   const corsAllowedOrigins = dependencies?.corsAllowedOrigins ?? [];
@@ -253,6 +293,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
   app.register(
     async (webhookApp) => {
       registerChannelWebhookRoutes(webhookApp, channelService);
+      registerGoogleOAuthWebhookRoutes(webhookApp, calendarService);
     },
     { prefix: "/api/webhooks" }
   );
@@ -267,6 +308,8 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
       registerModelAdminRoutes(adminApp, aiService);
       registerKnowledgeAdminRoutes(adminApp, knowledgeService);
       registerChannelAdminRoutes(adminApp, channelService);
+      registerLeadAdminRoutes(adminApp, leadService);
+      registerCalendarAdminRoutes(adminApp, calendarService);
     },
     { prefix: "/api/admin" }
   );

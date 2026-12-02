@@ -4,6 +4,7 @@ export interface ToolExecutionContext {
   readonly tenantId: string;
   readonly agentId: string;
   readonly conversationId: string;
+  readonly channel?: string;
 }
 
 export interface ToolDefinition<

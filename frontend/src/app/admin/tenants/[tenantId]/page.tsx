@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { AgentConfigForm } from "@/components/admin/AgentConfigForm";
+import { TenantCalendarManager } from "@/components/admin/TenantCalendarManager";
 import { TenantChannelsManager } from "@/components/admin/TenantChannelsManager";
 import { TenantEmbedSnippet } from "@/components/admin/TenantEmbedSnippet";
 import { TenantKnowledgeManager } from "@/components/admin/TenantKnowledgeManager";
+import { TenantLeadsCard } from "@/components/admin/TenantLeadsCard";
 import { TenantSettingsForm } from "@/components/admin/TenantSettingsForm";
 import {
   fetchAdminTenantDetailData,
@@ -88,6 +90,13 @@ export default async function AdminTenantDetailPage({
         tenantId={data.tenant.id}
         initialDocuments={data.knowledgeDocuments}
       />
+
+      <TenantCalendarManager
+        tenantId={data.tenant.id}
+        initialCalendar={data.calendar}
+      />
+
+      <TenantLeadsCard tenantId={data.tenant.id} leads={data.leads} />
 
       <TenantChannelsManager
         tenantId={data.tenant.id}

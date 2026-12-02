@@ -105,6 +105,35 @@ export class ConversationService {
     return closed;
   }
 
+  async requestHumanHandoff(
+    trustedTenantId: string,
+    conversationId: string,
+    reason: string,
+    summary: string
+  ): Promise<Conversation> {
+    await this.getConversationById(trustedTenantId, conversationId);
+    const updated = await this.conversationRepository.requestHandoff(
+      trustedTenantId,
+      conversationId,
+      reason,
+      summary
+    );
+    if (!updated) {
+      throw new ConversationNotFoundError(conversationId);
+    }
+
+    return updated;
+  }
+
+  async resumeAi(conversationId: string): Promise<Conversation> {
+    const updated = await this.conversationRepository.resumeAiById(conversationId);
+    if (!updated) {
+      throw new ConversationNotFoundError(conversationId);
+    }
+
+    return updated;
+  }
+
   async addMessage(input: AddMessageInput): Promise<ConversationMessage> {
     const conversation = await this.getConversationById(
       input.tenantId,

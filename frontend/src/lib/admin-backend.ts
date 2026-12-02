@@ -11,8 +11,10 @@ import type {
   AdminChannelConnection,
   AdminConversation,
   AdminKnowledgeDocument,
+  AdminLeadSummary,
   AdminModelCatalogItem,
   AdminTenant,
+  AdminTenantCalendar,
   AdminToolCatalogItem
 } from "@/types/admin";
 
@@ -36,6 +38,8 @@ export interface AdminTenantDetailData {
   tools: AdminToolCatalogItem[];
   knowledgeDocuments: AdminKnowledgeDocument[];
   channels: AdminChannelConnection[];
+  calendar: AdminTenantCalendar | null;
+  leads: AdminLeadSummary[];
   notFound: boolean;
   backendError: string | null;
 }
@@ -148,6 +152,8 @@ export async function fetchAdminTenantDetailData(
       tools: [],
       knowledgeDocuments: [],
       channels: [],
+      calendar: null,
+      leads: [],
       notFound: true,
       backendError: null
     };
@@ -162,6 +168,8 @@ export async function fetchAdminTenantDetailData(
       tools: [],
       knowledgeDocuments: [],
       channels: [],
+      calendar: null,
+      leads: [],
       notFound: false,
       backendError: "A chave administrativa não está configurada no servidor."
     };
@@ -173,26 +181,35 @@ export async function fetchAdminTenantDetailData(
       adminApiKey
     );
 
-    const [agent, models, tools, knowledgeDocuments, channels] = await Promise.all([
-      fetchBackendResource<AdminAgent>(`tenants/${tenantId}/agents`, adminApiKey).catch(
-        (error: unknown) => {
-          if (error instanceof BackendHttpError && error.status === 404) {
-            return null;
+    const [agent, models, tools, knowledgeDocuments, channels, calendar, leads] =
+      await Promise.all([
+        fetchBackendResource<AdminAgent>(`tenants/${tenantId}/agents`, adminApiKey).catch(
+          (error: unknown) => {
+            if (error instanceof BackendHttpError && error.status === 404) {
+              return null;
+            }
+            throw error;
           }
-          throw error;
-        }
-      ),
-      fetchBackendResource<AdminModelCatalogItem[]>("models", adminApiKey),
-      fetchBackendResource<AdminToolCatalogItem[]>("tools", adminApiKey),
-      fetchBackendResource<AdminKnowledgeDocument[]>(
-        `tenants/${tenantId}/knowledge`,
-        adminApiKey
-      ),
-      fetchBackendResource<AdminChannelConnection[]>(
-        `tenants/${tenantId}/channels`,
-        adminApiKey
-      )
-    ]);
+        ),
+        fetchBackendResource<AdminModelCatalogItem[]>("models", adminApiKey),
+        fetchBackendResource<AdminToolCatalogItem[]>("tools", adminApiKey),
+        fetchBackendResource<AdminKnowledgeDocument[]>(
+          `tenants/${tenantId}/knowledge`,
+          adminApiKey
+        ),
+        fetchBackendResource<AdminChannelConnection[]>(
+          `tenants/${tenantId}/channels`,
+          adminApiKey
+        ),
+        fetchBackendResource<AdminTenantCalendar>(
+          `tenants/${tenantId}/calendar`,
+          adminApiKey
+        ),
+        fetchBackendResource<AdminLeadSummary[]>(
+          `tenants/${tenantId}/leads`,
+          adminApiKey
+        )
+      ]);
 
     return {
       tenant,
@@ -201,6 +218,8 @@ export async function fetchAdminTenantDetailData(
       tools,
       knowledgeDocuments,
       channels,
+      calendar,
+      leads,
       notFound: false,
       backendError: null
     };
@@ -213,6 +232,8 @@ export async function fetchAdminTenantDetailData(
         tools: [],
         knowledgeDocuments: [],
         channels: [],
+        calendar: null,
+        leads: [],
         notFound: true,
         backendError: null
       };
@@ -225,6 +246,8 @@ export async function fetchAdminTenantDetailData(
       tools: [],
       knowledgeDocuments: [],
       channels: [],
+      calendar: null,
+      leads: [],
       notFound: false,
       backendError: formatBackendErrorMessage(error)
     };

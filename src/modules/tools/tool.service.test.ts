@@ -244,7 +244,8 @@ describe("Tools module", () => {
     expect(output.context).toEqual({
       tenantId: tenantA.id,
       agentId: agentA.id,
-      conversationId: conversationA.id
+      conversationId: conversationA.id,
+      channel: "web"
     });
 
     // Tenant B não pode executar ferramenta na conversa do Tenant A

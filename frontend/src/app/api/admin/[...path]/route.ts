@@ -7,7 +7,7 @@ import {
   verifyAdminSessionToken
 } from "@/lib/admin-auth";
 
-const ALLOWED_ADMIN_PREFIXES = new Set(["tenants", "tools", "models"]);
+const ALLOWED_ADMIN_PREFIXES = new Set(["tenants", "tools", "models", "conversations"]);
 
 interface RouteContext {
   params: Promise<{ path: string[] }>;

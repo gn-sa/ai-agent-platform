@@ -53,6 +53,51 @@ export class PrismaConversationRepository implements ConversationRepository {
     });
   }
 
+  async requestHandoff(
+    tenantId: string,
+    conversationId: string,
+    reason: string,
+    summary: string
+  ): Promise<Conversation | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.conversation.findFirst({
+        where: {
+          id: conversationId,
+          tenantId
+        }
+      });
+
+      if (!existing) {
+        return null;
+      }
+
+      return tx.conversation.update({
+        where: { id: existing.id },
+        data: {
+          aiPaused: true,
+          handoffRequestedAt: new Date(),
+          handoffReason: reason,
+          handoffSummary: summary
+        }
+      });
+    });
+  }
+
+  async resumeAiById(conversationId: string): Promise<Conversation | null> {
+    const existing = await this.prisma.conversation.findUnique({
+      where: { id: conversationId }
+    });
+
+    if (!existing) {
+      return null;
+    }
+
+    return this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { aiPaused: false }
+    });
+  }
+
   async close(tenantId: string, conversationId: string): Promise<Conversation | null> {
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.conversation.findFirst({

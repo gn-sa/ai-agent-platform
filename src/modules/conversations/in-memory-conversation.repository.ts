@@ -19,6 +19,10 @@ export class InMemoryConversationRepository implements ConversationRepository {
       channel: input.channel,
       visitorId: input.visitorId ?? null,
       status: "open",
+      aiPaused: false,
+      handoffRequestedAt: null,
+      handoffReason: null,
+      handoffSummary: null,
       createdAt: now,
       updatedAt: now
     };
@@ -68,6 +72,46 @@ export class InMemoryConversationRepository implements ConversationRepository {
 
     matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     return matches[0] ?? null;
+  }
+
+  async requestHandoff(
+    tenantId: string,
+    conversationId: string,
+    reason: string,
+    summary: string
+  ): Promise<Conversation | null> {
+    const existing = await this.findById(tenantId, conversationId);
+    if (!existing) {
+      return null;
+    }
+
+    const updated: Conversation = {
+      ...existing,
+      aiPaused: true,
+      handoffRequestedAt: new Date(),
+      handoffReason: reason,
+      handoffSummary: summary,
+      updatedAt: new Date()
+    };
+
+    this.conversationsById.set(updated.id, updated);
+    return updated;
+  }
+
+  async resumeAiById(conversationId: string): Promise<Conversation | null> {
+    const existing = this.conversationsById.get(conversationId);
+    if (!existing) {
+      return null;
+    }
+
+    const updated: Conversation = {
+      ...existing,
+      aiPaused: false,
+      updatedAt: new Date()
+    };
+
+    this.conversationsById.set(updated.id, updated);
+    return updated;
   }
 
   async close(tenantId: string, conversationId: string): Promise<Conversation | null> {

@@ -6,7 +6,8 @@ import {
   AdminApiError,
   closeConversation,
   listConversationMessages,
-  listTenantConversations
+  listTenantConversations,
+  resumeConversationAi
 } from "@/services/admin-api";
 import type {
   AdminConversation,
@@ -65,6 +66,7 @@ export function ConversationsMonitor({
   const [isLoadingConversations, setIsLoadingConversations] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+  const [isResumingAi, setIsResumingAi] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -185,6 +187,28 @@ export function ConversationsMonitor({
     }
   }
 
+  async function handleResumeAi() {
+    if (!selectedConversation || !selectedConversation.aiPaused) {
+      return;
+    }
+
+    setIsResumingAi(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    try {
+      const updated = await resumeConversationAi(selectedConversation.id);
+      setConversations((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setStatusMessage("IA retomada com sucesso.");
+    } catch (error) {
+      handleApiError(error, "Não foi possível retomar a IA.");
+    } finally {
+      setIsResumingAi(false);
+    }
+  }
+
   return (
     <div className="admin-container">
       <div className="admin-page-header">
@@ -294,15 +318,22 @@ export function ConversationsMonitor({
                         <span className="admin-list-title">
                           #{conv.id.slice(0, 8)}
                         </span>
-                        <span
-                          className={`admin-status-badge ${
-                            conv.status === "open"
-                              ? "admin-status-active"
-                              : "admin-status-inactive"
-                          }`}
-                        >
-                          {conv.status === "open" ? "Aberta" : "Encerrada"}
-                        </span>
+                        <div className="admin-list-actions">
+                          {conv.aiPaused ? (
+                            <span className="admin-status-badge admin-badge-handoff">
+                              Aguardando Humano
+                            </span>
+                          ) : null}
+                          <span
+                            className={`admin-status-badge ${
+                              conv.status === "open"
+                                ? "admin-status-active"
+                                : "admin-status-inactive"
+                            }`}
+                          >
+                            {conv.status === "open" ? "Aberta" : "Encerrada"}
+                          </span>
+                        </div>
                       </div>
                       <div className="admin-conversation-item-meta">
                         <span>Canal: {conv.channel}</span>
@@ -339,6 +370,11 @@ export function ConversationsMonitor({
                   </span>
                 </div>
                 <div className="admin-list-actions">
+                  {selectedConversation.aiPaused ? (
+                    <span className="admin-status-badge admin-badge-handoff">
+                      Aguardando Humano
+                    </span>
+                  ) : null}
                   <span
                     className={`admin-status-badge ${
                       selectedConversation.status === "open"
@@ -348,6 +384,16 @@ export function ConversationsMonitor({
                   >
                     {selectedConversation.status === "open" ? "Aberta" : "Encerrada"}
                   </span>
+                  {selectedConversation.aiPaused ? (
+                    <button
+                      type="button"
+                      className="admin-button admin-button-primary"
+                      onClick={() => void handleResumeAi()}
+                      disabled={isResumingAi}
+                    >
+                      {isResumingAi ? "Retomando..." : "Retomar IA"}
+                    </button>
+                  ) : null}
                   {selectedConversation.status === "open" ? (
                     <button
                       type="button"
@@ -360,6 +406,22 @@ export function ConversationsMonitor({
                   ) : null}
                 </div>
               </div>
+
+              {selectedConversation.aiPaused ? (
+                <div className="admin-handoff-banner" role="note">
+                  <strong>Atendimento humano solicitado</strong>
+                  {selectedConversation.handoffReason ? (
+                    <p className="admin-handoff-text">
+                      Motivo: {selectedConversation.handoffReason}
+                    </p>
+                  ) : null}
+                  {selectedConversation.handoffSummary ? (
+                    <p className="admin-handoff-text">
+                      Resumo: {selectedConversation.handoffSummary}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
 
               {isLoadingMessages ? (
                 <p className="admin-empty-text">Carregando mensagens...</p>

@@ -28,7 +28,9 @@ export function ChatMessageList({
     );
   }
 
-  if (messages.length === 0 && !isSending) {
+  const safeMessages = messages.filter((m): m is ChatMessage => Boolean(m));
+
+  if (safeMessages.length === 0 && !isSending) {
     return (
       <div className="chat-messages chat-messages-center">
         <div className="chat-empty-state">
@@ -43,7 +45,7 @@ export function ChatMessageList({
 
   return (
     <div className="chat-messages" role="log" aria-live="polite">
-      {messages.map((message) => {
+      {safeMessages.map((message) => {
         const isUser = message.role === "user";
         return (
           <div

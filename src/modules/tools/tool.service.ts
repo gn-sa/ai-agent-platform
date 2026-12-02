@@ -67,7 +67,8 @@ export class ToolService {
     const trustedContext: ToolExecutionContext = Object.freeze({
       tenantId: conversation.tenantId,
       agentId: conversation.agentId,
-      conversationId: conversation.id
+      conversationId: conversation.id,
+      channel: conversation.channel
     });
 
     try {

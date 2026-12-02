@@ -38,9 +38,11 @@ model Tenant {
   messages           ConversationMessage[]
   sessions           ConversationSession[]
   usageWindows       TenantUsageWindow[]
-  knowledgeDocuments KnowledgeDocument[]
-  knowledgeChunks    KnowledgeChunk[]
-  channelConnections ChannelConnection[]
+  knowledgeDocuments  KnowledgeDocument[]
+  knowledgeChunks     KnowledgeChunk[]
+  channelConnections  ChannelConnection[]
+  leadSummaries       LeadSummary[]
+  calendarIntegration TenantCalendarIntegration?
 
   @@map("tenants")
 }
@@ -63,18 +65,23 @@ model Agent {
 }
 
 model Conversation {
-  id        String                @id @default(uuid())
-  tenantId  String
-  agentId   String
-  channel   String
-  visitorId String?
-  status    ConversationStatus    @default(open)
-  createdAt DateTime              @default(now())
-  updatedAt DateTime              @updatedAt
-  tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  agent     Agent                 @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
-  messages  ConversationMessage[]
-  sessions  ConversationSession[]
+  id                 String                @id @default(uuid())
+  tenantId           String
+  agentId            String
+  channel            String
+  visitorId          String?
+  status             ConversationStatus    @default(open)
+  aiPaused           Boolean               @default(false)
+  handoffRequestedAt DateTime?
+  handoffReason      String?               @db.Text
+  handoffSummary     String?               @db.Text
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  tenant             Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  agent              Agent                 @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  messages           ConversationMessage[]
+  sessions           ConversationSession[]
+  leadSummaries      LeadSummary[]
 
   @@unique([id, tenantId])
   @@index([tenantId])
@@ -184,4 +191,42 @@ model ChannelConnection {
   @@unique([tenantId, channel])
   @@index([tenantId, status])
   @@map("channel_connections")
+}
+
+model LeadSummary {
+  id                 String       @id @default(uuid())
+  tenantId           String
+  conversationId     String
+  channel            String
+  contactName        String?
+  contactInfo        String?
+  interest           String
+  qualificationLevel String       @default("warm")
+  summary            String       @db.Text
+  createdAt          DateTime     @default(now())
+  tenant             Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversation       Conversation @relation(fields: [conversationId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("lead_summaries")
+}
+
+model TenantCalendarIntegration {
+  id                  String    @id @default(uuid())
+  tenantId            String    @unique
+  provider            String    @default("google")
+  status              String    @default("disconnected")
+  calendarId          String    @default("primary")
+  refreshToken        String?   @db.Text
+  accessToken         String?   @db.Text
+  tokenExpiresAt      DateTime?
+  businessHoursStart  String    @default("09:00")
+  businessHoursEnd    String    @default("18:00")
+  slotDurationMinutes Int       @default(30)
+  timezone            String    @default("America/Sao_Paulo")
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_calendar_integrations")
 }

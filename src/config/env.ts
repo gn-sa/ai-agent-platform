@@ -8,6 +8,10 @@ const envSchema = z
     HOST: z.string().default('0.0.0.0'),
     OPENAI_API_KEY: z.string().optional(),
     GEMINI_API_KEY: z.string().optional(),
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
+    GOOGLE_REDIRECT_URI: z.string().optional(),
+    ADMIN_FRONTEND_URL: z.string().default('http://localhost:3001'),
     DATABASE_URL: z.string().optional(),
     TEST_DATABASE_URL: z.string().optional(),
     ADMIN_API_KEY: z

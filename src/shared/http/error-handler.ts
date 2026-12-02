@@ -16,6 +16,10 @@ import {
   ConversationNotFoundError
 } from "../../modules/conversations/conversation.errors.js";
 import { ConversationBusyError } from "../../modules/conversations/conversation-lock.js";
+import {
+  CalendarOAuthNotConfiguredError,
+  CalendarOAuthStateError
+} from "../../modules/calendar/calendar.errors.js";
 import { WebhookForbiddenError } from "../../modules/channels/channel.errors.js";
 import { KnowledgeDocumentNotFoundError } from "../../modules/knowledge/knowledge.errors.js";
 import {
@@ -33,7 +37,11 @@ interface ErrorMapping {
 }
 
 function mapDomainError(error: Error): ErrorMapping | null {
-  if (error instanceof InvalidAgentToolsError) {
+  if (
+    error instanceof InvalidAgentToolsError ||
+    error instanceof CalendarOAuthNotConfiguredError ||
+    error instanceof CalendarOAuthStateError
+  ) {
     return { statusCode: 400, code: "VALIDATION_ERROR" };
   }
 

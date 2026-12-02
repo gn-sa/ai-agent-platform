@@ -41,10 +41,14 @@ export interface RunAgentTurnInput {
 }
 
 export interface RunAgentTurnResult {
-  assistantMessage: ConversationMessage;
-  response: AIGenerateResponse;
+  aiPaused?: boolean;
+  assistantMessage: ConversationMessage | null;
+  response: AIGenerateResponse | null;
   toolExecutionsCount: number;
 }
+
+const PLAIN_TEXT_STYLE_DIRECTIVE =
+  "Formato obrigatório: responda sempre em texto simples adequado para chat e WhatsApp, sem usar asteriscos (** ou *), hashtags (#) ou travessões (—).";
 
 const DEFAULT_MAX_TOOL_CALLS = 5;
 
@@ -88,6 +92,22 @@ export class AgentEngineService {
       throw new AgentInactiveError(agent.id);
     }
 
+    if (conversation.aiPaused) {
+      await this.conversationService.addMessage({
+        tenantId: tenant.id,
+        conversationId: conversation.id,
+        role: "user",
+        content: input.userMessage
+      });
+
+      return {
+        aiPaused: true,
+        assistantMessage: null,
+        response: null,
+        toolExecutionsCount: 0
+      };
+    }
+
     if (this.tenantQuotaLimiter) {
       await this.tenantQuotaLimiter.consume(tenant.id);
     } else {
@@ -116,12 +136,13 @@ export class AgentEngineService {
         )
       : [];
 
-    const effectiveInstructions =
+    const baseInstructions =
       retrievedChunks.length > 0
         ? `${agent.instructions}\n\nBase de Conhecimento da Empresa (use estas informações como fonte prioritária para responder sobre produtos, preços, políticas e horários; não invente dados ausentes):\n${retrievedChunks
             .map((chunk) => `[${chunk.documentTitle}]\n${chunk.content}`)
             .join("\n\n")}`
         : agent.instructions;
+    const effectiveInstructions = `${baseInstructions}\n\n${PLAIN_TEXT_STYLE_DIRECTIVE}`;
 
     const items: AIConversationItem[] = [
       ...history.map((msg) => ({

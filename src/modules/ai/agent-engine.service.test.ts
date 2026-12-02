@@ -124,7 +124,7 @@ describe("AgentEngineService", () => {
     });
 
     expect(result.toolExecutionsCount).toBe(1);
-    expect(result.assistantMessage.content).toBe(
+    expect(result.assistantMessage?.content).toBe(
       "Agora são 1796149000 em timestamp Unix."
     );
     expect(executeSpy).toHaveBeenCalledWith({
@@ -144,7 +144,7 @@ describe("AgentEngineService", () => {
       userMessage: "Obrigado!"
     });
 
-    expect(turn2.assistantMessage.content).toBe("Continuando a conversa normalmente.");
+    expect(turn2.assistantMessage?.content).toBe("Continuando a conversa normalmente.");
 
     const thirdCallArgs = vi.mocked(mockProvider.generate).mock.calls[2]?.[0];
     expect(thirdCallArgs?.items).toEqual([
@@ -338,8 +338,8 @@ describe("AgentEngineService", () => {
 
     expect(sideEffectSpy).toHaveBeenCalledTimes(1);
     expect(result.toolExecutionsCount).toBe(1);
-    expect(result.response.provider).toBe("gemini");
-    expect(result.assistantMessage.content).toBe("Ação concluída via fallback.");
+    expect(result.response?.provider).toBe("gemini");
+    expect(result.assistantMessage?.content).toBe("Ação concluída via fallback.");
   });
 
   it("should enforce maximum tool calls limit per interaction to prevent infinite loops", async () => {
@@ -525,6 +525,13 @@ describe("AgentEngineService", () => {
     expect(provider.generate).toHaveBeenCalledWith(
       expect.objectContaining({
         instructions: expect.stringContaining("Atendemos de segunda a sexta, das 9h às 18h.")
+      })
+    );
+    expect(provider.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instructions: expect.stringContaining(
+          "sem usar asteriscos (** ou *), hashtags (#) ou travessões (—)"
+        )
       })
     );
   });
