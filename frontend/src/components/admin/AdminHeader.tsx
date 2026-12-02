@@ -24,6 +24,8 @@ export function AdminHeader() {
   const isOverviewActive = pathname === "/admin";
   const isTenantsActive =
     pathname === "/admin/tenants" || pathname.startsWith("/admin/tenants/");
+  const isConversationsActive =
+    pathname === "/admin/conversations" || pathname.startsWith("/admin/conversations/");
 
   return (
     <header className="admin-header">
@@ -48,13 +50,13 @@ export function AdminHeader() {
           >
             Tenants
           </Link>
-          <span
-            className="admin-nav-link admin-nav-link-disabled"
-            aria-disabled="true"
-            title="Disponível na próxima etapa"
+          <Link
+            href="/admin/conversations"
+            className={`admin-nav-link ${isConversationsActive ? "admin-nav-link-active" : ""}`}
+            aria-current={isConversationsActive ? "page" : undefined}
           >
-            Conversas <span className="admin-nav-tag">Em breve</span>
-          </span>
+            Conversas
+          </Link>
         </nav>
 
         <button

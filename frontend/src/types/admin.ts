@@ -1,5 +1,7 @@
 export type TenantStatus = "active" | "inactive";
 export type AgentStatus = "active" | "inactive";
+export type AdminConversationStatus = "open" | "closed";
+export type AdminConversationMessageRole = "user" | "assistant" | "tool" | "system";
 
 export interface AdminTenant {
   id: string;
@@ -64,4 +66,23 @@ export type ToolCatalogItem = AdminToolCatalogItem;
 
 export interface AdminAuthResponse {
   authenticated: boolean;
+}
+
+export interface AdminConversation {
+  id: string;
+  tenantId: string;
+  agentId: string;
+  channel: string;
+  status: AdminConversationStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminConversationMessage {
+  id: string;
+  conversationId: string;
+  tenantId: string;
+  role: AdminConversationMessageRole;
+  content: string;
+  createdAt: string;
 }

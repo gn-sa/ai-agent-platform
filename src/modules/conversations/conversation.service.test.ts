@@ -274,4 +274,55 @@ describe("Conversations module", () => {
       conversationService.getMessages(tenantB.id, conversationA.id)
     ).rejects.toThrow(ConversationNotFoundError);
   });
+
+  it("should allow reading and closing conversations of an inactive tenant while blocking createConversation", async () => {
+    const { tenantService, agentService, conversationService } = createTestServices();
+
+    const tenant = await tenantService.createTenant({
+      id: "tenant-to-deactivate",
+      name: "Deactivated Corp",
+      slug: "deactivated-corp",
+      status: "active"
+    });
+    const agent = await agentService.createAgent({
+      tenantId: tenant.id,
+      name: "Bot",
+      instructions: "Help.",
+      model: "gpt-4o-mini"
+    });
+
+    const conv = await conversationService.createConversation({
+      tenantId: tenant.id,
+      agentId: agent.id,
+      channel: "web"
+    });
+    await conversationService.addMessage({
+      tenantId: tenant.id,
+      conversationId: conv.id,
+      role: "user",
+      content: "Olá"
+    });
+
+    await tenantService.updateTenant(tenant.id, { status: "inactive" });
+
+    // Leitura e encerramento administrativos continuam funcionando para tenant inativo
+    const listed = await conversationService.listConversationsByTenant(tenant.id);
+    expect(listed.map((c) => c.id)).toEqual([conv.id]);
+
+    const messages = await conversationService.getMessages(tenant.id, conv.id);
+    expect(messages).toHaveLength(1);
+    expect(messages[0].content).toBe("Olá");
+
+    const closed = await conversationService.closeConversation(tenant.id, conv.id);
+    expect(closed.status).toBe("closed");
+
+    // Criação de nova conversa continua bloqueada para tenant inativo
+    await expect(
+      conversationService.createConversation({
+        tenantId: tenant.id,
+        agentId: agent.id,
+        channel: "web"
+      })
+    ).rejects.toThrow(TenantInactiveError);
+  });
 });

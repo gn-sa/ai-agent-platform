@@ -236,6 +236,12 @@ export function TenantsManager({ initialTenants, initialError }: TenantsManagerP
                       {tenant.status === "active" ? "Ativo" : "Inativo"}
                     </span>
                     <Link
+                      href={`/admin/conversations?tenantId=${encodeURIComponent(tenant.id)}`}
+                      className="admin-link"
+                    >
+                      Conversas
+                    </Link>
+                    <Link
                       href={`/chat/${encodeURIComponent(tenant.slug)}`}
                       className="admin-link"
                     >

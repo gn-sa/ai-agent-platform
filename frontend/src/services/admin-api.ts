@@ -1,6 +1,8 @@
 import type {
   AdminAgent,
   AdminAuthResponse,
+  AdminConversation,
+  AdminConversationMessage,
   AdminModelCatalogItem,
   AdminTenant,
   AdminToolCatalogItem,
@@ -209,6 +211,38 @@ export async function listTools(): Promise<AdminToolCatalogItem[]> {
   const payload = await requestJson<{ data: AdminToolCatalogItem[] }>("/api/admin/tools", {
     method: "GET"
   });
+  return payload.data;
+}
+
+export async function listTenantConversations(
+  tenantId: string
+): Promise<AdminConversation[]> {
+  const payload = await requestJson<{ data: AdminConversation[] }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/conversations`,
+    { method: "GET" }
+  );
+  return payload.data;
+}
+
+export async function listConversationMessages(
+  tenantId: string,
+  conversationId: string
+): Promise<AdminConversationMessage[]> {
+  const payload = await requestJson<{ data: AdminConversationMessage[] }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/conversations/${encodeURIComponent(conversationId)}/messages`,
+    { method: "GET" }
+  );
+  return payload.data;
+}
+
+export async function closeConversation(
+  tenantId: string,
+  conversationId: string
+): Promise<AdminConversation> {
+  const payload = await requestJson<{ data: AdminConversation }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/conversations/${encodeURIComponent(conversationId)}/close`,
+    { method: "POST" }
+  );
   return payload.data;
 }
 

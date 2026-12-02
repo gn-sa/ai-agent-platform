@@ -8,6 +8,7 @@ import {
 } from "@/lib/admin-auth";
 import type {
   AdminAgent,
+  AdminConversation,
   AdminModelCatalogItem,
   AdminTenant,
   AdminToolCatalogItem
@@ -32,6 +33,13 @@ export interface AdminTenantDetailData {
   models: AdminModelCatalogItem[];
   tools: AdminToolCatalogItem[];
   notFound: boolean;
+  backendError: string | null;
+}
+
+export interface AdminConversationsPageData {
+  tenants: AdminTenant[];
+  selectedTenantId: string | null;
+  conversations: AdminConversation[];
   backendError: string | null;
 }
 
@@ -196,6 +204,57 @@ export async function fetchAdminTenantDetailData(
       models: [],
       tools: [],
       notFound: false,
+      backendError: formatBackendErrorMessage(error)
+    };
+  }
+}
+
+export async function fetchAdminConversationsPageData(
+  initialTenantId?: string
+): Promise<AdminConversationsPageData> {
+  const adminApiKey = getAdminApiKey();
+  if (!adminApiKey) {
+    return {
+      tenants: [],
+      selectedTenantId: null,
+      conversations: [],
+      backendError: "A chave administrativa não está configurada no servidor."
+    };
+  }
+
+  try {
+    const tenants = await fetchBackendResource<AdminTenant[]>("tenants", adminApiKey);
+    if (tenants.length === 0) {
+      return {
+        tenants: [],
+        selectedTenantId: null,
+        conversations: [],
+        backendError: null
+      };
+    }
+
+    const matchedTenant =
+      initialTenantId && UUID_REGEX.test(initialTenantId)
+        ? tenants.find((t) => t.id === initialTenantId)
+        : undefined;
+    const selectedTenantId = matchedTenant ? matchedTenant.id : tenants[0].id;
+
+    const conversations = await fetchBackendResource<AdminConversation[]>(
+      `tenants/${selectedTenantId}/conversations`,
+      adminApiKey
+    );
+
+    return {
+      tenants,
+      selectedTenantId,
+      conversations,
+      backendError: null
+    };
+  } catch (error) {
+    return {
+      tenants: [],
+      selectedTenantId: null,
+      conversations: [],
       backendError: formatBackendErrorMessage(error)
     };
   }

@@ -48,7 +48,7 @@ export class ConversationService {
     trustedTenantId: string,
     conversationId: string
   ): Promise<Conversation> {
-    await this.tenantService.resolveById(trustedTenantId);
+    await this.tenantService.getById(trustedTenantId);
 
     const conversation = await this.conversationRepository.findById(
       trustedTenantId,
@@ -62,7 +62,7 @@ export class ConversationService {
   }
 
   async listConversationsByTenant(trustedTenantId: string): Promise<Conversation[]> {
-    await this.tenantService.resolveById(trustedTenantId);
+    await this.tenantService.getById(trustedTenantId);
     return this.conversationRepository.findAllByTenantId(trustedTenantId);
   }
 

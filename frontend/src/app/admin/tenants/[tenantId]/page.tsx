@@ -59,6 +59,12 @@ export default async function AdminTenantDetailPage({
           <Link href="/admin/tenants" className="admin-link">
             ← Voltar para Tenants
           </Link>
+          <Link
+            href={`/admin/conversations?tenantId=${encodeURIComponent(data.tenant.id)}`}
+            className="admin-link"
+          >
+            Conversas
+          </Link>
         </div>
         <h1 className="admin-page-title">{data.tenant.name}</h1>
         <p className="admin-page-subtitle">
