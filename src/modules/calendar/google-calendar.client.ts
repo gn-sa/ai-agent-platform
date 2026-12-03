@@ -157,18 +157,31 @@ export class FetchGoogleCalendarClient implements GoogleCalendarClient {
     });
 
     if (!response.ok) {
-      throw new Error(`Google Calendar createEvent failed with status ${response.status}`);
+      const errorBody = await response.text().catch(() => "");
+      throw new Error(
+        `Google Calendar createEvent failed with status ${response.status}${errorBody ? `: ${errorBody}` : ""}`
+      );
     }
 
     const data = (await response.json()) as {
       id: string;
       hangoutLink?: string;
       htmlLink?: string;
+      conferenceData?: {
+        entryPoints?: Array<{
+          entryPointType?: string;
+          uri?: string;
+        }>;
+      };
     };
+
+    const videoEntryPointUri = data.conferenceData?.entryPoints?.find(
+      (entryPoint) => entryPoint.entryPointType === "video" && entryPoint.uri
+    )?.uri;
 
     return {
       eventId: data.id,
-      hangoutLink: data.hangoutLink ?? null,
+      hangoutLink: data.hangoutLink ?? videoEntryPointUri ?? null,
       htmlLink: data.htmlLink ?? null
     };
   }

@@ -50,6 +50,9 @@ export interface RunAgentTurnResult {
 const PLAIN_TEXT_STYLE_DIRECTIVE =
   "Formato obrigatório: responda sempre em texto simples adequado para chat e WhatsApp, sem usar asteriscos (** ou *), hashtags (#) ou travessões (—).";
 
+const SCHEDULING_GUARD_DIRECTIVE =
+  "Regra crítica de agendamento: é estritamente proibido inventar, supor ou fabricar links do Google Meet (meet.google.com), horários disponíveis ou confirmações de agendamento. Nunca confirme uma reunião nem forneça um link do Google Meet sem antes chamar a ferramenta schedule_meet_meeting e receber dela um retorno explícito com scheduled: true e o hangoutLink real retornado pela API do Google. Se a ferramenta retornar scheduled: false, connected: false ou error, informe claramente que não foi possível concluir o agendamento automático e não invente nenhum link.";
+
 const DEFAULT_MAX_TOOL_CALLS = 5;
 
 export class AgentEngineService {
@@ -142,7 +145,15 @@ export class AgentEngineService {
             .map((chunk) => `[${chunk.documentTitle}]\n${chunk.content}`)
             .join("\n\n")}`
         : agent.instructions;
-    const effectiveInstructions = `${baseInstructions}\n\n${PLAIN_TEXT_STYLE_DIRECTIVE}`;
+    const hasSchedulingTools = agent.allowedTools.some(
+      (toolName) =>
+        toolName === "check_availability" || toolName === "schedule_meet_meeting"
+    );
+    const effectiveInstructions = [
+      baseInstructions,
+      ...(hasSchedulingTools ? [SCHEDULING_GUARD_DIRECTIVE] : []),
+      PLAIN_TEXT_STYLE_DIRECTIVE
+    ].join("\n\n");
 
     const items: AIConversationItem[] = [
       ...history.map((msg) => ({

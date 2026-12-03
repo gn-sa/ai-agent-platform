@@ -6,6 +6,7 @@ import { AgentEngineService } from "../ai/agent-engine.service.js";
 import { AIService } from "../ai/ai.service.js";
 import type { AIProvider } from "../ai/ai.types.js";
 import { CalendarService } from "../calendar/calendar.service.js";
+import { FetchGoogleCalendarClient } from "../calendar/google-calendar.client.js";
 import type { GoogleCalendarClient } from "../calendar/calendar.types.js";
 import { InMemoryCalendarRepository } from "../calendar/in-memory-calendar.repository.js";
 import { ConversationService } from "../conversations/conversation.service.js";
@@ -369,6 +370,140 @@ describe("Stage 24 — Business Tools, Human Handoff, Leads & Google Calendar", 
       expect(leadsRes.json().data).toEqual([]);
     } finally {
       await app.close();
+    }
+  });
+
+  it("should return explicit error when Google Calendar API fails and inject anti-hallucination prompt guard", async () => {
+    const setup = createBusinessToolsTestSetup();
+    const tenant = await setup.tenantService.createTenant({
+      name: "Clinica Erro",
+      slug: "clinica-erro"
+    });
+    const agent = await setup.agentService.createAgent({
+      tenantId: tenant.id,
+      name: "Bot Agenda",
+      instructions: "Ajude com agendamentos.",
+      model: "gemini-2.5-flash",
+      allowedTools: ["check_availability", "schedule_meet_meeting"]
+    });
+    const conv = await setup.conversationService.createConversation({
+      tenantId: tenant.id,
+      agentId: agent.id,
+      channel: "web"
+    });
+
+    // Conectar via OAuth
+    const connectUrl = await setup.calendarService.getOAuthConnectUrl(tenant.id);
+    const state = new URL(connectUrl).searchParams.get("state")!;
+    await setup.calendarService.handleOAuthCallback("oauth-code", state);
+
+    // Simular falha na API do Google Calendar ao criar evento
+    vi.mocked(setup.mockGoogleClient.createMeetEvent).mockRejectedValueOnce(
+      new Error("Google Calendar createEvent failed with status 403")
+    );
+
+    const failedResult = await setup.toolService.execute({
+      name: "schedule_meet_meeting",
+      rawArgs: {
+        date: "2026-12-10",
+        time: "10:00",
+        attendeeName: "João",
+        attendeeEmail: "joao@example.com"
+      },
+      context: {
+        tenantId: tenant.id,
+        agentId: agent.id,
+        conversationId: conv.id
+      }
+    });
+
+    expect(failedResult).toMatchObject({
+      scheduled: false,
+      error: "Google Calendar createEvent failed with status 403"
+    });
+
+    // Verificar que AgentEngineService injeta a trava contra alucinação no system prompt
+    const generateSpy = vi.fn().mockResolvedValue({
+      provider: "gemini",
+      model: "gemini-2.5-flash",
+      outputText: "Não foi possível agendar no momento.",
+      toolCalls: []
+    });
+    const provider: AIProvider = {
+      name: "gemini",
+      isAvailable: () => true,
+      generate: generateSpy
+    };
+    const engine = new AgentEngineService(
+      new AIService([provider]),
+      setup.tenantService,
+      setup.agentService,
+      setup.conversationService,
+      setup.toolRegistry,
+      setup.toolService
+    );
+
+    await engine.runTurn({
+      tenantId: tenant.id,
+      conversationId: conv.id,
+      userMessage: "Quero agendar uma reunião",
+      preferredProviders: ["gemini"]
+    });
+
+    expect(generateSpy).toHaveBeenCalledTimes(1);
+    const sentInstructions = generateSpy.mock.calls[0]![0].instructions as string;
+    expect(sentInstructions).toContain("meet.google.com");
+    expect(sentInstructions).toContain("schedule_meet_meeting");
+    expect(sentInstructions).toContain("estritamente proibido inventar");
+  });
+
+  it("should call Google Calendar events.insert with primary, conferenceDataVersion=1, sendUpdates=all, hangoutsMeet and attendees", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        id: "google-evt-999",
+        hangoutLink: "https://meet.google.com/xyz-uvwx-rst",
+        htmlLink: "https://calendar.google.com/event?eid=999"
+      })
+    });
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    try {
+      const client = new FetchGoogleCalendarClient({});
+      const created = await client.createMeetEvent({
+        accessToken: "access-token-1",
+        calendarId: "primary",
+        startIso: "2026-12-10T13:00:00.000Z",
+        endIso: "2026-12-10T13:30:00.000Z",
+        timeZone: "America/Sao_Paulo",
+        summary: "Consulta — Maria",
+        attendeeEmail: "maria@example.com",
+        attendeeName: "Maria"
+      });
+
+      expect(created).toEqual({
+        eventId: "google-evt-999",
+        hangoutLink: "https://meet.google.com/xyz-uvwx-rst",
+        htmlLink: "https://calendar.google.com/event?eid=999"
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [calledUrl, calledInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+      const parsedUrl = new URL(calledUrl);
+      expect(parsedUrl.pathname).toBe("/calendar/v3/calendars/primary/events");
+      expect(parsedUrl.searchParams.get("conferenceDataVersion")).toBe("1");
+      expect(parsedUrl.searchParams.get("sendUpdates")).toBe("all");
+
+      const body = JSON.parse(calledInit.body as string);
+      expect(body.attendees).toEqual([
+        { email: "maria@example.com", displayName: "Maria" }
+      ]);
+      expect(body.conferenceData.createRequest.conferenceSolutionKey.type).toBe(
+        "hangoutsMeet"
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
     }
   });
 });

@@ -268,54 +268,67 @@ export class CalendarService {
       };
     }
 
-    const accessToken = await this.ensureValidAccessToken(record);
-    const dayStartUtc = zonedDateTimeToUtc(
-      date,
-      record.businessHoursStart,
-      record.timezone
-    );
-    const dayEndUtc = zonedDateTimeToUtc(
-      date,
-      record.businessHoursEnd,
-      record.timezone
-    );
+    try {
+      const accessToken = await this.ensureValidAccessToken(record);
+      const dayStartUtc = zonedDateTimeToUtc(
+        date,
+        record.businessHoursStart,
+        record.timezone
+      );
+      const dayEndUtc = zonedDateTimeToUtc(
+        date,
+        record.businessHoursEnd,
+        record.timezone
+      );
 
-    const busyIntervals = await this.googleClient.getFreeBusy({
-      accessToken,
-      calendarId: record.calendarId,
-      timeMin: dayStartUtc.toISOString(),
-      timeMax: dayEndUtc.toISOString(),
-      timeZone: record.timezone
-    });
-
-    const startMin = parseTimeToMinutes(record.businessHoursStart);
-    const endMin = parseTimeToMinutes(record.businessHoursEnd);
-    const step = record.slotDurationMinutes;
-    const availableSlots: string[] = [];
-
-    for (let m = startMin; m + step <= endMin; m += step) {
-      const slotTime = formatMinutesToTime(m);
-      const slotStart = zonedDateTimeToUtc(date, slotTime, record.timezone).getTime();
-      const slotEnd = slotStart + step * 60_000;
-
-      const overlaps = busyIntervals.some((busy) => {
-        const bStart = new Date(busy.start).getTime();
-        const bEnd = new Date(busy.end).getTime();
-        return slotStart < bEnd && slotEnd > bStart;
+      const busyIntervals = await this.googleClient.getFreeBusy({
+        accessToken,
+        calendarId: record.calendarId,
+        timeMin: dayStartUtc.toISOString(),
+        timeMax: dayEndUtc.toISOString(),
+        timeZone: record.timezone
       });
 
-      if (!overlaps) {
-        availableSlots.push(slotTime);
-      }
-    }
+      const startMin = parseTimeToMinutes(record.businessHoursStart);
+      const endMin = parseTimeToMinutes(record.businessHoursEnd);
+      const step = record.slotDurationMinutes;
+      const availableSlots: string[] = [];
 
-    return {
-      connected: true,
-      date,
-      timezone: record.timezone,
-      slotDurationMinutes: record.slotDurationMinutes,
-      availableSlots
-    };
+      for (let m = startMin; m + step <= endMin; m += step) {
+        const slotTime = formatMinutesToTime(m);
+        const slotStart = zonedDateTimeToUtc(date, slotTime, record.timezone).getTime();
+        const slotEnd = slotStart + step * 60_000;
+
+        const overlaps = busyIntervals.some((busy) => {
+          const bStart = new Date(busy.start).getTime();
+          const bEnd = new Date(busy.end).getTime();
+          return slotStart < bEnd && slotEnd > bStart;
+        });
+
+        if (!overlaps) {
+          availableSlots.push(slotTime);
+        }
+      }
+
+      return {
+        connected: true,
+        date,
+        timezone: record.timezone,
+        slotDurationMinutes: record.slotDurationMinutes,
+        availableSlots
+      };
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Erro ao consultar Google Calendar";
+      return {
+        connected: false,
+        date,
+        availableSlots: [] as string[],
+        error: errorMessage,
+        message:
+          "Falha ao consultar horários no Google Calendar. Não invente horários disponíveis; encaminhe para a equipe."
+      };
+    }
   }
 
   async scheduleMeetMeeting(
@@ -338,30 +351,53 @@ export class CalendarService {
       };
     }
 
-    const accessToken = await this.ensureValidAccessToken(record);
-    const startUtc = zonedDateTimeToUtc(input.date, input.time, record.timezone);
-    const endUtc = new Date(startUtc.getTime() + record.slotDurationMinutes * 60_000);
+    try {
+      const accessToken = await this.ensureValidAccessToken(record);
+      const startUtc = zonedDateTimeToUtc(input.date, input.time, record.timezone);
+      const endUtc = new Date(startUtc.getTime() + record.slotDurationMinutes * 60_000);
 
-    const created = await this.googleClient.createMeetEvent({
-      accessToken,
-      calendarId: record.calendarId,
-      startIso: startUtc.toISOString(),
-      endIso: endUtc.toISOString(),
-      timeZone: record.timezone,
-      summary: input.topic ? `${input.topic} — ${input.attendeeName}` : `Reunião — ${input.attendeeName}`,
-      description: `Agendado via atendimento virtual para ${input.attendeeName} (${input.attendeeEmail}).`,
-      attendeeEmail: input.attendeeEmail,
-      attendeeName: input.attendeeName
-    });
+      const created = await this.googleClient.createMeetEvent({
+        accessToken,
+        calendarId: record.calendarId,
+        startIso: startUtc.toISOString(),
+        endIso: endUtc.toISOString(),
+        timeZone: record.timezone,
+        summary: input.topic ? `${input.topic} — ${input.attendeeName}` : `Reunião — ${input.attendeeName}`,
+        description: `Agendado via atendimento virtual para ${input.attendeeName} (${input.attendeeEmail}).`,
+        attendeeEmail: input.attendeeEmail,
+        attendeeName: input.attendeeName
+      });
 
-    return {
-      scheduled: true,
-      eventId: created.eventId,
-      date: input.date,
-      time: input.time,
-      timezone: record.timezone,
-      hangoutLink: created.hangoutLink,
-      htmlLink: created.htmlLink
-    };
+      if (!created.hangoutLink) {
+        return {
+          scheduled: false,
+          connected: true,
+          eventId: created.eventId,
+          error: "Google Calendar did not return a Google Meet link (hangoutLink)",
+          message:
+            "O Google Calendar não retornou um link do Google Meet. Não invente nenhum link meet.google.com; encaminhe o atendimento para a equipe."
+        };
+      }
+
+      return {
+        scheduled: true,
+        eventId: created.eventId,
+        date: input.date,
+        time: input.time,
+        timezone: record.timezone,
+        hangoutLink: created.hangoutLink,
+        htmlLink: created.htmlLink
+      };
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Erro ao criar evento no Google Calendar";
+      return {
+        scheduled: false,
+        connected: false,
+        error: errorMessage,
+        message:
+          "Falha ao criar o evento no Google Calendar. Não confirme o agendamento nem invente um link do Google Meet; encaminhe para a equipe."
+      };
+    }
   }
 }
