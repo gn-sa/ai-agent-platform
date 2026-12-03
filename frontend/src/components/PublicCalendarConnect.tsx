@@ -173,6 +173,58 @@ export function PublicCalendarConnect({
               </div>
             </div>
 
+            <div
+              style={{
+                padding: "0.875rem 1rem",
+                borderRadius: "8px",
+                background: "#f0f7ff",
+                border: "1px solid #bfdbfe",
+                color: "#1e3a5f",
+                fontSize: "0.875rem",
+                lineHeight: 1.5
+              }}
+              aria-labelledby="google-oauth-guide-title"
+            >
+              <div
+                id="google-oauth-guide-title"
+                style={{ fontWeight: 600, marginBottom: "0.45rem", color: "#0f172a" }}
+              >
+                Como autorizar na tela do Google
+              </div>
+              <ol
+                style={{
+                  margin: 0,
+                  paddingLeft: "1.2rem",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.3rem"
+                }}
+              >
+                <li>
+                  Na próxima tela, o Google exibirá um aviso padrão de integração nova.
+                </li>
+                <li>
+                  Clique em <strong>Avançado</strong> (no canto inferior esquerdo) e
+                  depois em <strong>Acessar Atendimento &amp; Agenda IA</strong>.
+                </li>
+                <li>
+                  Selecione as caixas de permissão do <strong>Google Agenda</strong> e
+                  clique em <strong>Continuar</strong>.
+                </li>
+              </ol>
+              <p
+                style={{
+                  margin: "0.55rem 0 0",
+                  fontSize: "0.8rem",
+                  color: "#475569"
+                }}
+              >
+                O acesso é utilizado exclusivamente para consultar horários livres e
+                criar agendamentos com link do Google Meet, podendo ser revogado a
+                qualquer momento na sua Conta Google.
+              </p>
+            </div>
+
             {actionError ? (
               <div className="admin-alert admin-alert-error" role="alert">
                 {actionError}
