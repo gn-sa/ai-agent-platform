@@ -1,6 +1,10 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { TenantService } from "../tenants/tenant.service.js";
 import {
+  signCalendarConnectToken,
+  verifyCalendarConnectToken
+} from "./calendar-connect-token.js";
+import {
   CalendarOAuthNotConfiguredError,
   CalendarOAuthStateError
 } from "./calendar.errors.js";
@@ -140,11 +144,23 @@ export class CalendarService {
     return this.toPublic(tenantId, updated);
   }
 
-  private signState(tenantId: string): string {
+  private signState(params: {
+    tenantId: string;
+    source?: "admin" | "client_portal";
+    slug?: string;
+    connectToken?: string;
+  }): string {
     const iat = Math.floor(Date.now() / 1000);
     const exp = iat + 600; // 10 min
     const encoded = Buffer.from(
-      JSON.stringify({ tenantId, iat, exp }),
+      JSON.stringify({
+        tenantId: params.tenantId,
+        source: params.source ?? "admin",
+        ...(params.slug ? { slug: params.slug } : {}),
+        ...(params.connectToken ? { connectToken: params.connectToken } : {}),
+        iat,
+        exp
+      }),
       "utf8"
     ).toString("base64url");
     const sig = createHmac("sha256", this.stateSecret)
@@ -153,7 +169,12 @@ export class CalendarService {
     return `${encoded}.${sig}`;
   }
 
-  private verifyState(state: string): string {
+  private verifyState(state: string): {
+    tenantId: string;
+    source: "admin" | "client_portal";
+    slug?: string;
+    connectToken?: string;
+  } {
     const parts = state.split(".");
     if (parts.length !== 2 || !parts[0] || !parts[1]) {
       throw new CalendarOAuthStateError();
@@ -173,26 +194,32 @@ export class CalendarService {
     try {
       const payload = JSON.parse(
         Buffer.from(encoded, "base64url").toString("utf8")
-      ) as { tenantId?: string; exp?: number };
+      ) as {
+        tenantId?: string;
+        exp?: number;
+        source?: string;
+        slug?: string;
+        connectToken?: string;
+      };
 
       const now = Math.floor(Date.now() / 1000);
       if (!payload.tenantId || typeof payload.exp !== "number" || payload.exp <= now) {
         throw new CalendarOAuthStateError();
       }
-      return payload.tenantId;
+      return {
+        tenantId: payload.tenantId,
+        source: payload.source === "client_portal" ? "client_portal" : "admin",
+        ...(typeof payload.slug === "string" ? { slug: payload.slug } : {}),
+        ...(typeof payload.connectToken === "string"
+          ? { connectToken: payload.connectToken }
+          : {})
+      };
     } catch {
       throw new CalendarOAuthStateError();
     }
   }
 
-  async getOAuthConnectUrl(tenantId: string): Promise<string> {
-    await this.tenantService.getById(tenantId);
-
-    if (!this.isOAuthConfigured()) {
-      throw new CalendarOAuthNotConfiguredError();
-    }
-
-    const state = this.signState(tenantId);
+  private buildGoogleOAuthUrl(state: string): string {
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.searchParams.set("client_id", this.config.clientId!.trim());
     url.searchParams.set("redirect_uri", this.config.redirectUri!.trim());
@@ -208,26 +235,125 @@ export class CalendarService {
     return url.toString();
   }
 
-  async handleOAuthCallback(
-    code: string,
-    state: string
-  ): Promise<{ tenantId: string; redirectUrl: string }> {
-    const tenantId = this.verifyState(state);
+  async getOAuthConnectUrl(tenantId: string): Promise<string> {
     await this.tenantService.getById(tenantId);
 
-    const tokens = await this.googleClient.exchangeCode(code);
-    const expiresAt = new Date(Date.now() + tokens.expiresInSeconds * 1000);
+    if (!this.isOAuthConfigured()) {
+      throw new CalendarOAuthNotConfiguredError();
+    }
 
-    await this.calendarRepository.saveTokens(tenantId, {
-      accessToken: tokens.accessToken,
-      ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
-      tokenExpiresAt: expiresAt
+    const state = this.signState({ tenantId, source: "admin" });
+    return this.buildGoogleOAuthUrl(state);
+  }
+
+  async createClientConnectLink(
+    tenantId: string
+  ): Promise<{ url: string; expiresAt: string }> {
+    const tenant = await this.tenantService.getById(tenantId);
+    const { token, expiresAt } = signCalendarConnectToken({
+      tenantId: tenant.id,
+      slug: tenant.slug,
+      secret: this.stateSecret
     });
 
+    const url = `${this.adminFrontendUrl}/conectar/${encodeURIComponent(tenant.slug)}?token=${encodeURIComponent(token)}`;
     return {
-      tenantId,
-      redirectUrl: `${this.adminFrontendUrl}/admin/tenants/${encodeURIComponent(tenantId)}?calendar=connected`
+      url,
+      expiresAt: expiresAt.toISOString()
     };
+  }
+
+  async getPublicCalendarConnectStatus(
+    slug: string,
+    token: string
+  ): Promise<{
+    tenantName: string;
+    slug: string;
+    connected: boolean;
+    connectedEmail: string | null;
+  }> {
+    const verified = verifyCalendarConnectToken(token, slug, this.stateSecret);
+    const tenant = await this.tenantService.getById(verified.tenantId);
+    const record = await this.calendarRepository.findByTenantId(tenant.id);
+
+    return {
+      tenantName: tenant.name,
+      slug: tenant.slug,
+      connected: record?.status === "connected",
+      connectedEmail: null
+    };
+  }
+
+  async getPublicOAuthConnectUrl(slug: string, token: string): Promise<string> {
+    const verified = verifyCalendarConnectToken(token, slug, this.stateSecret);
+    await this.tenantService.getById(verified.tenantId);
+
+    if (!this.isOAuthConfigured()) {
+      throw new CalendarOAuthNotConfiguredError();
+    }
+
+    const state = this.signState({
+      tenantId: verified.tenantId,
+      source: "client_portal",
+      slug: verified.slug,
+      connectToken: token
+    });
+    return this.buildGoogleOAuthUrl(state);
+  }
+
+  async handleOAuthCallback(
+    code: string,
+    state: string,
+    oauthError?: string
+  ): Promise<{ tenantId: string; redirectUrl: string }> {
+    const parsedState = this.verifyState(state);
+    const tenantId = parsedState.tenantId;
+    await this.tenantService.getById(tenantId);
+
+    const isClientPortal =
+      parsedState.source === "client_portal" &&
+      Boolean(parsedState.slug) &&
+      Boolean(parsedState.connectToken);
+
+    const clientPortalBase = isClientPortal
+      ? `${this.adminFrontendUrl}/conectar/${encodeURIComponent(parsedState.slug!)}?token=${encodeURIComponent(parsedState.connectToken!)}`
+      : null;
+
+    if (oauthError || !code) {
+      if (clientPortalBase) {
+        return {
+          tenantId,
+          redirectUrl: `${clientPortalBase}&status=error`
+        };
+      }
+      throw new CalendarOAuthStateError("Missing OAuth code");
+    }
+
+    try {
+      const tokens = await this.googleClient.exchangeCode(code);
+      const expiresAt = new Date(Date.now() + tokens.expiresInSeconds * 1000);
+
+      await this.calendarRepository.saveTokens(tenantId, {
+        accessToken: tokens.accessToken,
+        ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
+        tokenExpiresAt: expiresAt
+      });
+
+      return {
+        tenantId,
+        redirectUrl: clientPortalBase
+          ? `${clientPortalBase}&status=connected`
+          : `${this.adminFrontendUrl}/admin/tenants/${encodeURIComponent(tenantId)}?calendar=connected`
+      };
+    } catch (error) {
+      if (clientPortalBase) {
+        return {
+          tenantId,
+          redirectUrl: `${clientPortalBase}&status=error`
+        };
+      }
+      throw error;
+    }
   }
 
   private async ensureValidAccessToken(

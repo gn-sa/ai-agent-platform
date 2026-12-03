@@ -17,6 +17,7 @@ import {
 } from "../../modules/conversations/conversation.errors.js";
 import { ConversationBusyError } from "../../modules/conversations/conversation-lock.js";
 import {
+  CalendarConnectTokenError,
   CalendarOAuthNotConfiguredError,
   CalendarOAuthStateError
 } from "../../modules/calendar/calendar.errors.js";
@@ -97,6 +98,15 @@ export function registerErrorHandler(app: FastifyInstance): void {
         error: {
           code: "RATE_LIMIT_EXCEEDED",
           message: "Too many requests"
+        }
+      });
+    }
+
+    if (error instanceof CalendarConnectTokenError) {
+      return reply.status(401).send({
+        error: {
+          code: "INVALID_CONNECT_TOKEN",
+          message: error.message
         }
       });
     }

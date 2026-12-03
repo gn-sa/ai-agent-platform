@@ -343,6 +343,16 @@ export async function getCalendarConnectUrl(tenantId: string): Promise<string> {
   return payload.data.url;
 }
 
+export async function createCalendarConnectLink(
+  tenantId: string
+): Promise<{ url: string; expiresAt: string }> {
+  const payload = await requestJson<{ data: { url: string; expiresAt: string } }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/calendar/connect-link`,
+    { method: "POST" }
+  );
+  return payload.data;
+}
+
 export async function updateTenantCalendar(
   tenantId: string,
   input: UpdateTenantCalendarInput

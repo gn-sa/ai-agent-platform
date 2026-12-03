@@ -38,7 +38,8 @@ import { ToolService } from "./modules/tools/tool.service.js";
 import { CalendarService } from "./modules/calendar/calendar.service.js";
 import {
   registerCalendarAdminRoutes,
-  registerGoogleOAuthWebhookRoutes
+  registerGoogleOAuthWebhookRoutes,
+  registerPublicCalendarConnectRoutes
 } from "./modules/calendar/calendar.routes.js";
 import { FetchGoogleCalendarClient } from "./modules/calendar/google-calendar.client.js";
 import { InMemoryCalendarRepository } from "./modules/calendar/in-memory-calendar.repository.js";
@@ -307,7 +308,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
         );
         reply.header(
           "Access-Control-Allow-Headers",
-          "Content-Type, Authorization, x-api-key, x-admin-api-key, x-visitor-session"
+          "Content-Type, Authorization, x-api-key, x-admin-api-key, x-visitor-session, x-connect-token"
         );
       }
     }
@@ -340,6 +341,13 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
       });
     },
     { prefix: "/api/chat" }
+  );
+
+  app.register(
+    async (publicApp) => {
+      registerPublicCalendarConnectRoutes(publicApp, calendarService);
+    },
+    { prefix: "/api/public" }
   );
 
   app.register(

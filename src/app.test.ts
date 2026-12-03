@@ -43,7 +43,7 @@ describe("CORS preflight (OPTIONS)", () => {
         "GET, POST, PUT, PATCH, DELETE, OPTIONS"
       );
       expect(response.headers["access-control-allow-headers"]).toBe(
-        "Content-Type, Authorization, x-api-key, x-admin-api-key, x-visitor-session"
+        "Content-Type, Authorization, x-api-key, x-admin-api-key, x-visitor-session, x-connect-token"
       );
     } finally {
       await app.close();

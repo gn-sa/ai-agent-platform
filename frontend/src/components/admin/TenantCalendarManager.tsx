@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   AdminApiError,
+  createCalendarConnectLink,
   getCalendarConnectUrl,
   updateTenantCalendar
 } from "@/services/admin-api";
@@ -35,6 +36,8 @@ export function TenantCalendarManager({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
+  const [isGeneratingLink, setIsGeneratingLink] = useState(false);
+  const [generatedClientLink, setGeneratedClientLink] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -59,6 +62,45 @@ export function TenantCalendarManager({
           : "Não foi possível iniciar a conexão com o Google Agenda."
       );
       setIsConnecting(false);
+    }
+  }
+
+  async function handleGenerateClientLink() {
+    setIsGeneratingLink(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      const { url } = await createCalendarConnectLink(tenantId);
+      setGeneratedClientLink(url);
+
+      let copied = false;
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(url);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+
+      setSuccessMessage(
+        copied
+          ? "Link exclusivo para o cliente copiado para a área de transferência (válido por 72h)."
+          : "Link exclusivo gerado (válido por 72h). Copie o endereço abaixo e envie ao cliente."
+      );
+    } catch (error) {
+      if (error instanceof AdminApiError && error.status === 401) {
+        router.push("/admin/login");
+        return;
+      }
+      setErrorMessage(
+        error instanceof AdminApiError
+          ? error.message
+          : "Não foi possível gerar o link para o cliente."
+      );
+    } finally {
+      setIsGeneratingLink(false);
     }
   }
 
@@ -152,6 +194,14 @@ export function TenantCalendarManager({
               ? "Reconectar Google Agenda"
               : "Conectar Google Agenda"}
         </button>
+        <button
+          type="button"
+          className="admin-button admin-button-secondary"
+          onClick={() => void handleGenerateClientLink()}
+          disabled={isGeneratingLink || isConnecting || isSaving}
+        >
+          {isGeneratingLink ? "Gerando link..." : "Gerar link para o cliente"}
+        </button>
         {isConnected ? (
           <button
             type="button"
@@ -163,6 +213,22 @@ export function TenantCalendarManager({
           </button>
         ) : null}
       </div>
+
+      {generatedClientLink ? (
+        <div className="admin-field" style={{ marginTop: "0.75rem" }}>
+          <label htmlFor="client-connect-link" className="admin-label">
+            Link exclusivo de autoatendimento (72h)
+          </label>
+          <input
+            id="client-connect-link"
+            type="text"
+            className="admin-input"
+            readOnly
+            value={generatedClientLink}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </div>
+      ) : null}
 
       {calendar && !calendar.oauthConfigured ? (
         <p className="admin-field-hint">

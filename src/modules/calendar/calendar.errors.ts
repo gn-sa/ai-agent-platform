@@ -13,3 +13,10 @@ export class CalendarOAuthStateError extends Error {
     this.name = "CalendarOAuthStateError";
   }
 }
+
+export class CalendarConnectTokenError extends Error {
+  constructor(message = "Invalid or expired calendar connect token") {
+    super(message);
+    this.name = "CalendarConnectTokenError";
+  }
+}
