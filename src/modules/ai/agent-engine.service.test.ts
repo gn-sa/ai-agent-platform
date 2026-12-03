@@ -536,7 +536,7 @@ describe("AgentEngineService", () => {
     );
   });
 
-  it("should automatically fallback from Gemini to OpenAI when Gemini fails and OpenAI is available", async () => {
+  it("should recover via secondary Gemini provider in AIService on transient Gemini error without OpenAI fallback", async () => {
     const failingGemini: AIProvider = {
       name: "gemini",
       isAvailable: () => true,
@@ -547,24 +547,24 @@ describe("AgentEngineService", () => {
           new AIProviderError("gemini", "RATE_LIMIT_ERROR", true, "Quota exceeded")
         )
     };
-    const fallbackOpenAI: AIProvider = {
-      name: "openai",
+    const resilientGemini: AIProvider = {
+      name: "gemini-secondary",
       isAvailable: () => true,
-      supportsModel: (m) => m.startsWith("gpt-"),
+      supportsModel: (m) => m.startsWith("gemini-"),
       generate: vi.fn().mockResolvedValue({
-        provider: "openai",
-        model: "gpt-4o-mini",
-        outputText: "Respondido pelo fallback OpenAI.",
+        provider: "gemini",
+        model: "gemini-2.5-flash",
+        outputText: "Respondido pelo Gemini resiliente.",
         toolCalls: []
       })
     };
 
     const { tenantService, agentService, conversationService, engine } =
-      createEngineSetup([failingGemini, fallbackOpenAI]);
+      createEngineSetup([failingGemini, resilientGemini]);
 
     const tenant = await tenantService.createTenant({
-      name: "Fallback Corp",
-      slug: "fallback-corp"
+      name: "Resilient Corp",
+      slug: "resilient-corp"
     });
     const agent = await agentService.createAgent({
       tenantId: tenant.id,
@@ -585,8 +585,8 @@ describe("AgentEngineService", () => {
     });
 
     expect(failingGemini.generate).toHaveBeenCalledTimes(1);
-    expect(fallbackOpenAI.generate).toHaveBeenCalledTimes(1);
-    expect(result.response?.provider).toBe("openai");
-    expect(result.assistantMessage?.content).toBe("Respondido pelo fallback OpenAI.");
+    expect(resilientGemini.generate).toHaveBeenCalledTimes(1);
+    expect(result.response?.provider).toBe("gemini");
+    expect(result.assistantMessage?.content).toBe("Respondido pelo Gemini resiliente.");
   });
 });

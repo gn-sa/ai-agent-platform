@@ -1,4 +1,4 @@
-export type AIProviderName = "openai" | "gemini" | "groq" | (string & {});
+export type AIProviderName = "gemini" | (string & {});
 
 export interface AIToolCall {
   callId: string;

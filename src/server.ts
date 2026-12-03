@@ -6,7 +6,6 @@ import { PrismaAgentRepository } from "./modules/agents/prisma-agent.repository.
 import { AgentEngineService } from "./modules/ai/agent-engine.service.js";
 import { AIService } from "./modules/ai/ai.service.js";
 import { GeminiProvider } from "./modules/ai/providers/gemini.provider.js";
-import { OpenAIProvider } from "./modules/ai/providers/openai.provider.js";
 import { PrismaTenantQuotaLimiter } from "./modules/ai/tenant-quota.limiter.js";
 import { PostgresConversationLockManager } from "./modules/conversations/conversation-lock.js";
 import { ConversationSessionService } from "./modules/conversations/conversation-session.service.js";
@@ -67,8 +66,7 @@ function createDatabaseDependencies(
   });
   const toolService = new ToolService(toolRegistry, conversationService, agentService);
   const aiService = new AIService([
-    new GeminiProvider({ apiKey: env.GEMINI_API_KEY }),
-    new OpenAIProvider({ apiKey: env.OPENAI_API_KEY })
+    new GeminiProvider({ apiKey: env.GEMINI_API_KEY })
   ]);
   const knowledgeRepository = new PrismaKnowledgeRepository(connection.prisma);
   const knowledgeService = new KnowledgeService(knowledgeRepository, tenantService);
@@ -163,7 +161,6 @@ async function start() {
     ...(dependencies ?? {}),
     adminApiKey: env.ADMIN_API_KEY,
     nodeEnv: env.NODE_ENV,
-    openAiApiKey: env.OPENAI_API_KEY,
     geminiApiKey: env.GEMINI_API_KEY,
     trustProxy: env.TRUST_PROXY,
     corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,

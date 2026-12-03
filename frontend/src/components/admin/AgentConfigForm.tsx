@@ -29,12 +29,13 @@ function resolveDefaultModel(
     return initialAgent.model;
   }
 
-  const firstAvailable = models.find((m) => m.available);
+  const geminiModels = models.filter((m) => m.provider === "gemini");
+  const firstAvailable = geminiModels.find((m) => m.available);
   if (firstAvailable) {
     return firstAvailable.id;
   }
 
-  return models[0]?.id ?? "";
+  return geminiModels[0]?.id ?? "";
 }
 
 export function AgentConfigForm({
@@ -57,9 +58,10 @@ export function AgentConfigForm({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  const geminiModels = models.filter((catalogModel) => catalogModel.provider === "gemini");
   const isEditMode = agent !== null;
   const hasCustomCurrentModel =
-    model.length > 0 && !models.some((catalogModel) => catalogModel.id === model);
+    model.length > 0 && !geminiModels.some((catalogModel) => catalogModel.id === model);
 
   function handleApplyTemplate(templateId: string) {
     setSelectedTemplateId(templateId);
@@ -255,13 +257,13 @@ export function AgentConfigForm({
             onChange={(event) => setModel(event.target.value)}
             disabled={isSubmitting}
           >
-            {models.length === 0 && !hasCustomCurrentModel ? (
+            {geminiModels.length === 0 && !hasCustomCurrentModel ? (
               <option value="">Nenhum modelo disponível</option>
             ) : null}
             {hasCustomCurrentModel ? (
               <option value={model}>{model} (atual — fora do catálogo)</option>
             ) : null}
-            {models.map((catalogModel) => (
+            {geminiModels.map((catalogModel) => (
               <option key={catalogModel.id} value={catalogModel.id}>
                 {catalogModel.id} ({catalogModel.provider} —{" "}
                 {catalogModel.available ? "Disponível" : "Indisponível"})

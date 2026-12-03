@@ -1,5 +1,4 @@
 import type { GoogleGenAI } from "@google/genai";
-import type OpenAI from "openai";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.js";
 import {
@@ -10,48 +9,45 @@ import {
 import { AIService } from "./ai.service.js";
 import type { AIGenerateRequest, AIProvider } from "./ai.types.js";
 import { GeminiProvider } from "./providers/gemini.provider.js";
-import { OpenAIProvider } from "./providers/openai.provider.js";
 
 const baseRequest: AIGenerateRequest = {
-  model: "gpt-4o-mini",
+  model: "gemini-2.5-flash",
   instructions: "Be helpful.",
   items: [{ role: "user", content: "Hello" }]
 };
 
-describe("AIService and OpenAIProvider", () => {
+describe("AIService and GeminiProvider", () => {
   it("should select only available providers and return a successful response", async () => {
     const unavailableProvider: AIProvider = {
-      name: "gemini",
+      name: "gemini-backup",
       isAvailable: () => false,
       generate: vi.fn()
     };
 
-    const mockOpenAIClient = {
-      responses: {
-        create: vi.fn().mockResolvedValue({
-          id: "resp_1",
-          model: "gpt-4o-mini",
-          output_text: "Hi there!",
-          output: [],
-          usage: {
-            input_tokens: 10,
-            output_tokens: 5,
-            total_tokens: 15
+    const mockGeminiClient = {
+      models: {
+        generateContent: vi.fn().mockResolvedValue({
+          text: "Hi there!",
+          functionCalls: [],
+          usageMetadata: {
+            promptTokenCount: 10,
+            candidatesTokenCount: 5,
+            totalTokenCount: 15
           }
         })
       }
-    } as unknown as OpenAI;
+    } as unknown as GoogleGenAI;
 
-    const openaiProvider = new OpenAIProvider({ client: mockOpenAIClient });
-    const aiService = new AIService([unavailableProvider, openaiProvider]);
+    const geminiProvider = new GeminiProvider({ client: mockGeminiClient });
+    const aiService = new AIService([unavailableProvider, geminiProvider]);
 
-    expect(aiService.getAvailableProviders()).toEqual(["openai"]);
+    expect(aiService.getAvailableProviders()).toEqual(["gemini"]);
 
     const response = await aiService.generate(baseRequest);
 
     expect(response).toEqual({
-      provider: "openai",
-      model: "gpt-4o-mini",
+      provider: "gemini",
+      model: "gemini-2.5-flash",
       outputText: "Hi there!",
       toolCalls: [],
       usage: {
@@ -64,8 +60,8 @@ describe("AIService and OpenAIProvider", () => {
   });
 
   it("should throw NoProviderAvailableError when no provider is configured", async () => {
-    const unconfiguredOpenAI = new OpenAIProvider({ apiKey: "" });
-    const aiService = new AIService([unconfiguredOpenAI]);
+    const unconfiguredGemini = new GeminiProvider({ apiKey: "" });
+    const aiService = new AIService([unconfiguredGemini]);
 
     expect(aiService.getAvailableProviders()).toEqual([]);
     await expect(aiService.generate(baseRequest)).rejects.toThrow(
@@ -75,17 +71,17 @@ describe("AIService and OpenAIProvider", () => {
 
   it("should fallback to the next available provider on recoverable errors", async () => {
     const primaryProvider: AIProvider = {
-      name: "openai",
+      name: "gemini",
       isAvailable: () => true,
       generate: vi
         .fn()
         .mockRejectedValue(
-          new AIProviderError("openai", "RATE_LIMIT_ERROR", true, "Rate limit")
+          new AIProviderError("gemini", "RATE_LIMIT_ERROR", true, "Rate limit")
         )
     };
 
     const secondaryProvider: AIProvider = {
-      name: "gemini",
+      name: "gemini-secondary",
       isAvailable: () => true,
       generate: vi.fn().mockResolvedValue({
         provider: "gemini",
@@ -106,22 +102,22 @@ describe("AIService and OpenAIProvider", () => {
 
   it("should throw AllProvidersFailedError when every available provider fails recoverably", async () => {
     const providerA: AIProvider = {
-      name: "openai",
+      name: "gemini",
       isAvailable: () => true,
       generate: vi
         .fn()
         .mockRejectedValue(
-          new AIProviderError("openai", "PROVIDER_UNAVAILABLE", true, "Down")
+          new AIProviderError("gemini", "PROVIDER_UNAVAILABLE", true, "Down")
         )
     };
 
     const providerB: AIProvider = {
-      name: "groq",
+      name: "gemini-backup",
       isAvailable: () => true,
       generate: vi
         .fn()
         .mockRejectedValue(
-          new AIProviderError("groq", "QUOTA_EXCEEDED", true, "Quota exceeded")
+          new AIProviderError("gemini", "QUOTA_EXCEEDED", true, "Quota exceeded")
         )
     };
 
@@ -134,17 +130,17 @@ describe("AIService and OpenAIProvider", () => {
 
   it("should NOT trigger fallback for non-recoverable errors", async () => {
     const primaryProvider: AIProvider = {
-      name: "openai",
+      name: "gemini",
       isAvailable: () => true,
       generate: vi
         .fn()
         .mockRejectedValue(
-          new AIProviderError("openai", "INVALID_REQUEST", false, "Bad model")
+          new AIProviderError("gemini", "INVALID_REQUEST", false, "Bad model")
         )
     };
 
     const secondaryProvider: AIProvider = {
-      name: "gemini",
+      name: "gemini-backup",
       isAvailable: () => true,
       generate: vi.fn()
     };
@@ -155,63 +151,7 @@ describe("AIService and OpenAIProvider", () => {
     expect(secondaryProvider.generate).not.toHaveBeenCalled();
   });
 
-  it("should map OpenAI HTTP errors and extract function_call items", async () => {
-    const mockClient = {
-      responses: {
-        create: vi
-          .fn()
-          .mockResolvedValueOnce({
-            id: "resp_tool",
-            model: "gpt-4o-mini",
-            output_text: "",
-            output: [
-              {
-                type: "function_call",
-                call_id: "call_123",
-                name: "get_current_time",
-                arguments: '{"format":"iso"}'
-              }
-            ]
-          })
-          .mockRejectedValueOnce({ status: 429, code: "insufficient_quota", message: "Quota" })
-          .mockRejectedValueOnce({ status: 401, message: "Invalid key" })
-      }
-    } as unknown as OpenAI;
-
-    const provider = new OpenAIProvider({ client: mockClient });
-
-    const toolResponse = await provider.generate(baseRequest);
-    expect(toolResponse.toolCalls).toEqual([
-      {
-        callId: "call_123",
-        name: "get_current_time",
-        rawArguments: '{"format":"iso"}'
-      }
-    ]);
-
-    await expect(provider.generate(baseRequest)).rejects.toMatchObject({
-      code: "QUOTA_EXCEEDED",
-      recoverable: true
-    });
-
-    await expect(provider.generate(baseRequest)).rejects.toMatchObject({
-      code: "AUTHENTICATION_ERROR",
-      recoverable: false
-    });
-  });
-
-  it("should select provider by model compatibility and fail cleanly without sending incompatible models", async () => {
-    const openaiClient = {
-      responses: {
-        create: vi.fn().mockResolvedValue({
-          id: "resp_oai",
-          model: "gpt-4o-mini",
-          output_text: "From OpenAI",
-          output: []
-        })
-      }
-    } as unknown as OpenAI;
-
+  it("should select provider by model compatibility and fail cleanly for unsupported models", async () => {
     const geminiClient = {
       models: {
         generateContent: vi.fn().mockResolvedValue({
@@ -221,10 +161,8 @@ describe("AIService and OpenAIProvider", () => {
       }
     } as unknown as GoogleGenAI;
 
-    const openaiProvider = new OpenAIProvider({ client: openaiClient });
     const geminiProvider = new GeminiProvider({ client: geminiClient });
-
-    const aiService = new AIService([openaiProvider, geminiProvider]);
+    const aiService = new AIService([geminiProvider]);
 
     const geminiResponse = await aiService.generate({
       ...baseRequest,
@@ -232,25 +170,14 @@ describe("AIService and OpenAIProvider", () => {
     });
     expect(geminiResponse.provider).toBe("gemini");
     expect(geminiResponse.outputText).toBe("From Gemini");
-    expect(openaiClient.responses.create).not.toHaveBeenCalled();
 
-    const openaiResponse = await aiService.generate({
-      ...baseRequest,
-      model: "gpt-4o-mini"
-    });
-    expect(openaiResponse.provider).toBe("openai");
-    expect(openaiResponse.outputText).toBe("From OpenAI");
-
-    // Se nenhum provider compatível estiver disponível, retorna NoProviderAvailableError
-    const onlyOpenAI = new AIService([openaiProvider]);
     await expect(
-      onlyOpenAI.generate({ ...baseRequest, model: "gemini-2.5-flash" })
+      aiService.generate({ ...baseRequest, model: "unsupported-model" })
     ).rejects.toThrow(NoProviderAvailableError);
   });
 
-  it("should initialize app without OPENAI_API_KEY when only GEMINI_API_KEY is configured", async () => {
+  it("should initialize app with only GEMINI_API_KEY configured", async () => {
     const app = createApp({
-      openAiApiKey: undefined,
       geminiApiKey: "test-gemini-only-key"
     });
 
@@ -265,36 +192,20 @@ describe("AIService and OpenAIProvider", () => {
     }
   });
 
-  it("should list model catalog reflecting runtime availability of Gemini and OpenAI providers", () => {
-    const onlyGemini = new AIService([
-      new GeminiProvider({ apiKey: "test-gemini-key" }),
-      new OpenAIProvider({ apiKey: "" })
+  it("should list model catalog reflecting runtime availability of Gemini provider", () => {
+    const configured = new AIService([
+      new GeminiProvider({ apiKey: "test-gemini-key" })
     ]);
-    const geminiCatalog = onlyGemini.listModelCatalog();
-    expect(geminiCatalog.length).toBeGreaterThanOrEqual(2);
+    const availableCatalog = configured.listModelCatalog();
+    expect(availableCatalog.length).toBeGreaterThanOrEqual(2);
     expect(
-      geminiCatalog.filter((m) => m.provider === "gemini").every((m) => m.available)
-    ).toBe(true);
-    expect(
-      geminiCatalog.filter((m) => m.provider === "openai").every((m) => !m.available)
-    ).toBe(true);
-
-    const onlyOpenAI = new AIService([
-      new GeminiProvider({ apiKey: undefined }),
-      new OpenAIProvider({ apiKey: "test-openai-key" })
-    ]);
-    const openAICatalog = onlyOpenAI.listModelCatalog();
-    expect(
-      openAICatalog.filter((m) => m.provider === "gemini").every((m) => !m.available)
-    ).toBe(true);
-    expect(
-      openAICatalog.filter((m) => m.provider === "openai").every((m) => m.available)
+      availableCatalog.every((m) => m.provider === "gemini" && m.available)
     ).toBe(true);
 
     const noneConfigured = new AIService([
-      new GeminiProvider({ apiKey: undefined }),
-      new OpenAIProvider({ apiKey: undefined })
+      new GeminiProvider({ apiKey: undefined })
     ]);
-    expect(noneConfigured.listModelCatalog().every((m) => !m.available)).toBe(true);
+    const unavailableCatalog = noneConfigured.listModelCatalog();
+    expect(unavailableCatalog.every((m) => m.provider === "gemini" && !m.available)).toBe(true);
   });
 });

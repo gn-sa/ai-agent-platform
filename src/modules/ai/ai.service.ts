@@ -17,9 +17,7 @@ export const RECOMMENDED_AI_MODELS: ReadonlyArray<{
 }> = [
   { id: "gemini-2.5-flash", provider: "gemini" },
   { id: "gemini-2.0-flash", provider: "gemini" },
-  { id: "gemini-1.5-flash", provider: "gemini" },
-  { id: "gpt-4o-mini", provider: "openai" },
-  { id: "gpt-4o", provider: "openai" }
+  { id: "gemini-1.5-flash", provider: "gemini" }
 ];
 
 export class AIService {

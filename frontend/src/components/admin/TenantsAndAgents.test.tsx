@@ -36,7 +36,7 @@ const sampleTenant: AdminTenant = {
 
 const sampleModels: AdminModelCatalogItem[] = [
   { id: "gemini-2.5-flash", provider: "gemini", available: true },
-  { id: "gpt-4o-mini", provider: "openai", available: false }
+  { id: "gemini-2.0-flash", provider: "gemini", available: false }
 ];
 
 const sampleTools: AdminToolCatalogItem[] = [
@@ -237,7 +237,7 @@ describe("Tenants and Agents Admin UI", () => {
     const updatedAgent: AdminAgent = {
       ...existingAgent,
       instructions: "Nova instrução detalhada.",
-      model: "gpt-4o-mini",
+      model: "gemini-2.0-flash",
       allowedTools: ["lookup_faq"]
     };
 
@@ -256,11 +256,11 @@ describe("Tenants and Agents Admin UI", () => {
       screen.getByText("gemini-2.5-flash (gemini — Disponível)")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("gpt-4o-mini (openai — Indisponível)")
+      screen.getByText("gemini-2.0-flash (gemini — Indisponível)")
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Modelo de IA"), {
-      target: { value: "gpt-4o-mini" }
+      target: { value: "gemini-2.0-flash" }
     });
     fireEvent.change(screen.getByLabelText("Instruções"), {
       target: { value: "Nova instrução detalhada." }
@@ -278,7 +278,7 @@ describe("Tenants and Agents Admin UI", () => {
           body: JSON.stringify({
             name: "Bot Sorriso",
             status: "active",
-            model: "gpt-4o-mini",
+            model: "gemini-2.0-flash",
             instructions: "Nova instrução detalhada.",
             allowedTools: ["lookup_faq"]
           })

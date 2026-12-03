@@ -36,7 +36,7 @@ O projeto separa explicitamente o banco da aplicação do banco usado nos testes
 
 ## Deploy em Produção (Docker)
 
-1. Configure as variáveis de ambiente em um arquivo `.env` na raiz (baseado em `.env.example`), definindo obrigatoriamente `ADMIN_API_KEY`, `CORS_ALLOWED_ORIGINS`, `NEXT_PUBLIC_API_URL`, `ADMIN_FRONTEND_URL` e ao menos uma chave de IA (`GEMINI_API_KEY` ou `OPENAI_API_KEY`).
+1. Configure as variáveis de ambiente em um arquivo `.env` na raiz (baseado em `.env.example`), definindo obrigatoriamente `ADMIN_API_KEY`, `CORS_ALLOWED_ORIGINS`, `NEXT_PUBLIC_API_URL`, `ADMIN_FRONTEND_URL` e `GEMINI_API_KEY`.
 2. Opcionalmente, preencha as credenciais OAuth do Google Calendar (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`) e do Mercado Livre (`MELI_CLIENT_ID`, `MELI_CLIENT_SECRET`, `MELI_REDIRECT_URI`).
 3. Suba a stack completa (`postgres`, `backend` com `prisma migrate deploy` automático e `frontend` Next.js):
    ```bash

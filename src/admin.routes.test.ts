@@ -539,8 +539,7 @@ describe("Admin REST API", () => {
   it("should expose model catalog via GET /api/admin/models reflecting provider availability", async () => {
     const app = createApp({
       adminApiKey: TEST_ADMIN_API_KEY,
-      geminiApiKey: "fake-gemini-key",
-      openAiApiKey: undefined
+      geminiApiKey: "fake-gemini-key"
     });
 
     try {
@@ -559,9 +558,10 @@ describe("Admin REST API", () => {
       expect(models).toEqual(
         expect.arrayContaining([
           { id: "gemini-2.5-flash", provider: "gemini", available: true },
-          { id: "gpt-4o-mini", provider: "openai", available: false }
+          { id: "gemini-2.0-flash", provider: "gemini", available: true }
         ])
       );
+      expect(models.every((m) => m.provider === "gemini")).toBe(true);
       expect(res.body).not.toContain("fake-gemini-key");
     } finally {
       await app.close();

@@ -1,4 +1,3 @@
-import cors from "@fastify/cors";
 import Fastify from "fastify";
 import { registerAgentAdminRoutes } from "./modules/agents/agent.routes.js";
 import { AgentService } from "./modules/agents/agent.service.js";
@@ -7,7 +6,6 @@ import { AgentEngineService } from "./modules/ai/agent-engine.service.js";
 import { AIService } from "./modules/ai/ai.service.js";
 import { registerModelAdminRoutes } from "./modules/ai/model.routes.js";
 import { GeminiProvider } from "./modules/ai/providers/gemini.provider.js";
-import { OpenAIProvider } from "./modules/ai/providers/openai.provider.js";
 import { registerPublicChatRoutes } from "./modules/channels/chat.routes.js";
 import { HttpChannelOutboundDispatcher } from "./modules/channels/channel-outbound.dispatcher.js";
 import {
@@ -80,16 +78,12 @@ export interface AppDependencies {
   adminFrontendUrl?: string | undefined;
   adminApiKey?: string | undefined;
   nodeEnv?: string | undefined;
-  openAiApiKey?: string | undefined;
   geminiApiKey?: string | undefined;
   trustProxy?: boolean | undefined;
   corsAllowedOrigins?: string[] | undefined;
 }
 
-function createDefaultDependencies(
-  openAiApiKey?: string,
-  geminiApiKey?: string
-): AppDependencies {
+function createDefaultDependencies(geminiApiKey?: string): AppDependencies {
   const tenantRepository = new InMemoryTenantRepository();
   const tenantService = new TenantService(tenantRepository);
   const toolRegistry = new ToolRegistry();
@@ -113,8 +107,7 @@ function createDefaultDependencies(
   });
   const toolService = new ToolService(toolRegistry, conversationService, agentService);
   const aiService = new AIService([
-    new GeminiProvider({ apiKey: geminiApiKey }),
-    new OpenAIProvider({ apiKey: openAiApiKey })
+    new GeminiProvider({ apiKey: geminiApiKey })
   ]);
   const knowledgeRepository = new InMemoryKnowledgeRepository();
   const knowledgeService = new KnowledgeService(knowledgeRepository, tenantService);
@@ -189,10 +182,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
 
   const defaults = hasAllCoreServices
     ? null
-    : createDefaultDependencies(
-        dependencies?.openAiApiKey,
-        dependencies?.geminiApiKey
-      );
+    : createDefaultDependencies(dependencies?.geminiApiKey);
 
   const tenantService = dependencies?.tenantService ?? defaults!.tenantService;
   const agentService = dependencies?.agentService ?? defaults!.agentService;
@@ -208,8 +198,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
     dependencies?.aiService ??
     defaults?.aiService ??
     new AIService([
-      new GeminiProvider({ apiKey: dependencies?.geminiApiKey }),
-      new OpenAIProvider({ apiKey: dependencies?.openAiApiKey })
+      new GeminiProvider({ apiKey: dependencies?.geminiApiKey })
     ]);
   const knowledgeService =
     dependencies?.knowledgeService ??
@@ -281,23 +270,51 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
     }
   });
 
-  app.register(cors, {
-    origin: (origin, callback) => {
-      if (!origin) {
-        callback(null, false);
-        return;
-      }
+  const normalizedConfiguredOrigins = new Set(
+    corsAllowedOrigins
+      .map((entry) => entry.trim().replace(/\/+$/, "").toLowerCase())
+      .filter((entry) => entry.length > 0)
+  );
+  const alwaysAllowedOrigins = new Set<string>([
+    "https://ai-agent-platform-gn-sa.vercel.app"
+  ]);
+  const normalizedAdminFrontendUrl = dependencies?.adminFrontendUrl
+    ?.trim()
+    .replace(/\/+$/, "")
+    .toLowerCase();
 
-      if (corsAllowedOrigins.includes("*")) {
-        callback(null, true);
-        return;
-      }
+  if (normalizedAdminFrontendUrl) {
+    alwaysAllowedOrigins.add(normalizedAdminFrontendUrl);
+  }
 
-      callback(null, corsAllowedOrigins.includes(origin));
-    },
-    credentials: false,
-    methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "x-admin-api-key", "x-visitor-session"]
+  app.addHook("onRequest", async (request, reply) => {
+    const originHeader = request.headers.origin;
+
+    if (typeof originHeader === "string" && originHeader.trim().length > 0) {
+      const normalizedOrigin = originHeader.trim().replace(/\/+$/, "").toLowerCase();
+      const isAllowed =
+        alwaysAllowedOrigins.has(normalizedOrigin) ||
+        normalizedConfiguredOrigins.size === 0 ||
+        normalizedConfiguredOrigins.has("*") ||
+        normalizedConfiguredOrigins.has(normalizedOrigin);
+
+      if (isAllowed) {
+        reply.header("Access-Control-Allow-Origin", originHeader);
+        reply.header("Vary", "Origin");
+        reply.header(
+          "Access-Control-Allow-Methods",
+          "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+        );
+        reply.header(
+          "Access-Control-Allow-Headers",
+          "Content-Type, Authorization, x-api-key, x-admin-api-key, x-visitor-session"
+        );
+      }
+    }
+
+    if (request.method === "OPTIONS") {
+      return reply.status(204).send();
+    }
   });
 
   registerErrorHandler(app);
