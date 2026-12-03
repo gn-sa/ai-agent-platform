@@ -17,13 +17,19 @@ import type {
 export interface GeminiProviderOptions {
   apiKey?: string | undefined;
   client?: GoogleGenAI;
+  temperature?: number | undefined;
 }
+
+const DEFAULT_GEMINI_TEMPERATURE = 0.2;
 
 export class GeminiProvider implements AIProvider {
   readonly name = "gemini" as const;
   private readonly client: GoogleGenAI | null;
+  private readonly temperature: number;
 
   constructor(options: GeminiProviderOptions = {}) {
+    this.temperature = options.temperature ?? DEFAULT_GEMINI_TEMPERATURE;
+
     if (options.client) {
       this.client = options.client;
     } else if (options.apiKey && options.apiKey.trim().length > 0) {
@@ -72,6 +78,7 @@ export class GeminiProvider implements AIProvider {
         contents,
         config: {
           systemInstruction: request.instructions,
+          temperature: this.temperature,
           ...(functionDeclarations && functionDeclarations.length > 0
             ? { tools: [{ functionDeclarations }] }
             : {})

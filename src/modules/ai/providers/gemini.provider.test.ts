@@ -68,7 +68,8 @@ describe("GeminiProvider", () => {
         { role: "user", parts: [{ text: "Pode me ajudar?" }] }
       ],
       config: {
-        systemInstruction: "Seja cordial."
+        systemInstruction: "Seja cordial.",
+        temperature: 0.2
       }
     });
   });
@@ -126,6 +127,7 @@ describe("GeminiProvider", () => {
       expect.objectContaining({
         config: {
           systemInstruction: "Use tools when needed.",
+          temperature: 0.2,
           tools: [
             {
               functionDeclarations: [
@@ -161,6 +163,9 @@ describe("GeminiProvider", () => {
     expect(generateContentMock).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
+        config: expect.objectContaining({
+          temperature: 0.2
+        }),
         contents: [
           { role: "user", parts: [{ text: "Que horas são?" }] },
           {
