@@ -6,18 +6,37 @@ import {
   AdminApiError,
   createCalendarConnectLink,
   getCalendarConnectUrl,
-  updateTenantCalendar
+  updateTenantCalendar,
+  updateTenantCalendarSchedule
 } from "@/services/admin-api";
-import type { AdminTenantCalendar } from "@/types/admin";
+import type { AdminTenantCalendar, TenantScheduleConfig } from "@/types/admin";
 
 interface TenantCalendarManagerProps {
   tenantId: string;
   initialCalendar: AdminTenantCalendar | null;
+  initialSchedule?: TenantScheduleConfig | null;
 }
+
+const WEEKDAY_OPTIONS: Array<{ value: number; label: string }> = [
+  { value: 1, label: "Seg" },
+  { value: 2, label: "Ter" },
+  { value: 3, label: "Qua" },
+  { value: 4, label: "Qui" },
+  { value: 5, label: "Sex" },
+  { value: 6, label: "Sáb" },
+  { value: 0, label: "Dom" }
+];
+
+const BRAZIL_STATES = [
+  "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO",
+  "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR",
+  "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"
+];
 
 export function TenantCalendarManager({
   tenantId,
-  initialCalendar
+  initialCalendar,
+  initialSchedule
 }: TenantCalendarManagerProps) {
   const router = useRouter();
   const [calendar, setCalendar] = useState<AdminTenantCalendar | null>(initialCalendar);
@@ -32,9 +51,27 @@ export function TenantCalendarManager({
     String(initialCalendar?.slotDurationMinutes ?? 30)
   );
   const [timezone, setTimezone] = useState(
-    initialCalendar?.timezone ?? "America/Sao_Paulo"
+    initialSchedule?.timezone ?? initialCalendar?.timezone ?? "America/Sao_Paulo"
+  );
+  const [workingDays, setWorkingDays] = useState<number[]>(
+    initialSchedule?.workingDays ?? [1, 2, 3, 4, 5]
+  );
+  const [lunchStart, setLunchStart] = useState(initialSchedule?.lunchStart ?? "");
+  const [lunchEnd, setLunchEnd] = useState(initialSchedule?.lunchEnd ?? "");
+  const [holidayState, setHolidayState] = useState(
+    initialSchedule?.holidayState === null
+      ? ""
+      : (initialSchedule?.holidayState ?? "SP")
+  );
+  const [customBlockedDates, setCustomBlockedDates] = useState<string[]>(
+    initialSchedule?.customBlockedDates ?? []
+  );
+  const [newBlockedDate, setNewBlockedDate] = useState("");
+  const [minNoticeMinutes, setMinNoticeMinutes] = useState(
+    String(initialSchedule?.minNoticeMinutes ?? 60)
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isGeneratingLink, setIsGeneratingLink] = useState(false);
   const [generatedClientLink, setGeneratedClientLink] = useState<string | null>(null);
@@ -158,6 +195,71 @@ export function TenantCalendarManager({
       );
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  function handleToggleWorkingDay(day: number) {
+    setWorkingDays((prev) =>
+      prev.includes(day) ? prev.filter((item) => item !== day) : [...prev, day]
+    );
+  }
+
+  function handleAddBlockedDate() {
+    const trimmed = newBlockedDate.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      setErrorMessage("Informe uma data válida no formato YYYY-MM-DD.");
+      return;
+    }
+    setErrorMessage(null);
+    setCustomBlockedDates((prev) =>
+      prev.includes(trimmed) ? prev : [...prev, trimmed].sort()
+    );
+    setNewBlockedDate("");
+  }
+
+  function handleRemoveBlockedDate(dateToRemove: string) {
+    setCustomBlockedDates((prev) => prev.filter((item) => item !== dateToRemove));
+  }
+
+  async function handleSaveScheduleRules(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (workingDays.length === 0) {
+      setErrorMessage("Selecione pelo menos um dia de atendimento.");
+      return;
+    }
+
+    setIsSavingSchedule(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      const saved = await updateTenantCalendarSchedule(tenantId, {
+        timezone: timezone.trim() || "America/Sao_Paulo",
+        workingDays,
+        startTime: businessHoursStart,
+        endTime: businessHoursEnd,
+        lunchStart: lunchStart.trim() ? lunchStart.trim() : null,
+        lunchEnd: lunchEnd.trim() ? lunchEnd.trim() : null,
+        holidayCountry: "BR",
+        holidayState: holidayState.trim() ? holidayState.trim() : null,
+        customBlockedDates,
+        minNoticeMinutes: Math.max(0, Number(minNoticeMinutes) || 0)
+      });
+      setWorkingDays(saved.workingDays);
+      setCustomBlockedDates(saved.customBlockedDates);
+      setSuccessMessage("Regras de expediente, feriados e bloqueios salvas com sucesso.");
+    } catch (error) {
+      if (error instanceof AdminApiError && error.status === 401) {
+        router.push("/admin/login");
+        return;
+      }
+      setErrorMessage(
+        error instanceof AdminApiError
+          ? error.message
+          : "Não foi possível salvar as regras de expediente."
+      );
+    } finally {
+      setIsSavingSchedule(false);
     }
   }
 
@@ -331,9 +433,169 @@ export function TenantCalendarManager({
           <button
             type="submit"
             className="admin-button admin-button-secondary"
-            disabled={isSaving}
+            disabled={isSaving || isSavingSchedule}
           >
             {isSaving ? "Salvando..." : "Salvar horários da agenda"}
+          </button>
+        </div>
+      </form>
+
+      <hr style={{ margin: "1.5rem 0", borderColor: "var(--admin-border, #e2e8f0)" }} />
+
+      <form className="admin-form" onSubmit={handleSaveScheduleRules} noValidate>
+        <h3 className="admin-card-title" style={{ fontSize: "1rem", marginBottom: "0.25rem" }}>
+          Regras de Expediente, Feriados &amp; Bloqueios
+        </h3>
+        <p className="admin-card-subtitle" style={{ marginBottom: "0.75rem" }}>
+          Impede agendamentos automáticos em fins de semana, feriados brasileiros e datas bloqueadas.
+        </p>
+
+        <div className="admin-field">
+          <span className="admin-label">Dias de atendimento</span>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", marginTop: "0.25rem" }}>
+            {WEEKDAY_OPTIONS.map((option) => (
+              <label
+                key={option.value}
+                style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", cursor: "pointer" }}
+              >
+                <input
+                  type="checkbox"
+                  checked={workingDays.includes(option.value)}
+                  onChange={() => handleToggleWorkingDay(option.value)}
+                  disabled={isSavingSchedule}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="admin-form-row">
+          <div className="admin-field">
+            <label htmlFor="schedule-lunch-start" className="admin-label">
+              Almoço (início opcional)
+            </label>
+            <input
+              id="schedule-lunch-start"
+              type="time"
+              className="admin-input"
+              value={lunchStart}
+              onChange={(event) => setLunchStart(event.target.value)}
+              disabled={isSavingSchedule}
+            />
+          </div>
+
+          <div className="admin-field">
+            <label htmlFor="schedule-lunch-end" className="admin-label">
+              Almoço (fim opcional)
+            </label>
+            <input
+              id="schedule-lunch-end"
+              type="time"
+              className="admin-input"
+              value={lunchEnd}
+              onChange={(event) => setLunchEnd(event.target.value)}
+              disabled={isSavingSchedule}
+            />
+          </div>
+
+          <div className="admin-field">
+            <label htmlFor="schedule-holiday-state" className="admin-label">
+              Feriados estaduais (BR)
+            </label>
+            <select
+              id="schedule-holiday-state"
+              className="admin-select"
+              value={holidayState}
+              onChange={(event) => setHolidayState(event.target.value)}
+              disabled={isSavingSchedule}
+            >
+              <option value="">Apenas feriados nacionais</option>
+              {BRAZIL_STATES.map((uf) => (
+                <option key={uf} value={uf}>
+                  {uf}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="admin-field">
+            <label htmlFor="schedule-min-notice" className="admin-label">
+              Antecedência mínima (min)
+            </label>
+            <input
+              id="schedule-min-notice"
+              type="number"
+              min={0}
+              max={10080}
+              className="admin-input"
+              value={minNoticeMinutes}
+              onChange={(event) => setMinNoticeMinutes(event.target.value)}
+              disabled={isSavingSchedule}
+            />
+          </div>
+        </div>
+
+        <div className="admin-field">
+          <label htmlFor="schedule-blocked-date-input" className="admin-label">
+            Datas bloqueadas extras (feriados municipais / recessos)
+          </label>
+          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+            <input
+              id="schedule-blocked-date-input"
+              type="date"
+              className="admin-input"
+              value={newBlockedDate}
+              onChange={(event) => setNewBlockedDate(event.target.value)}
+              disabled={isSavingSchedule}
+              style={{ maxWidth: "200px" }}
+            />
+            <button
+              type="button"
+              className="admin-button admin-button-secondary"
+              onClick={handleAddBlockedDate}
+              disabled={isSavingSchedule || !newBlockedDate}
+            >
+              Adicionar data
+            </button>
+          </div>
+          {customBlockedDates.length > 0 ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.5rem" }}>
+              {customBlockedDates.map((blockedDate) => (
+                <span
+                  key={blockedDate}
+                  className="admin-status-badge admin-status-inactive"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}
+                >
+                  {blockedDate}
+                  <button
+                    type="button"
+                    aria-label={`Remover ${blockedDate}`}
+                    onClick={() => handleRemoveBlockedDate(blockedDate)}
+                    disabled={isSavingSchedule}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      fontWeight: "bold",
+                      padding: 0
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="admin-form-actions">
+          <button
+            type="submit"
+            className="admin-button admin-button-primary"
+            disabled={isSavingSchedule || isSaving}
+          >
+            {isSavingSchedule ? "Salvando regras..." : "Salvar regras de expediente"}
           </button>
         </div>
       </form>

@@ -1,6 +1,14 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { TenantService } from "../tenants/tenant.service.js";
 import {
+  parseTimeToMinutes,
+  resolveScheduleConfig,
+  validateBusinessDay,
+  validateBusinessSlot,
+  zonedDateTimeToUtc,
+  type TenantScheduleConfig
+} from "./business-schedule.js";
+import {
   signCalendarConnectToken,
   verifyCalendarConnectToken
 } from "./calendar-connect-token.js";
@@ -35,47 +43,10 @@ const DEFAULT_CALENDAR_VALUES = {
   timezone: "America/Sao_Paulo"
 };
 
-function parseTimeToMinutes(hhmm: string): number {
-  const [h, m] = hhmm.split(":").map(Number);
-  return h * 60 + m;
-}
-
 function formatMinutesToTime(totalMinutes: number): string {
   const h = Math.floor(totalMinutes / 60);
   const m = totalMinutes % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
-
-function zonedDateTimeToUtc(dateStr: string, timeStr: string, timeZone: string): Date {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  const [hour, minute] = timeStr.split(":").map(Number);
-  const utcGuess = Date.UTC(year, month - 1, day, hour, minute, 0);
-
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false
-  });
-
-  const parts = formatter.formatToParts(new Date(utcGuess));
-  const getPart = (type: string) =>
-    Number(parts.find((p) => p.type === type)?.value ?? "0");
-  const zonedAsUtc = Date.UTC(
-    getPart("year"),
-    getPart("month") - 1,
-    getPart("day"),
-    getPart("hour") === 24 ? 0 : getPart("hour"),
-    getPart("minute"),
-    getPart("second")
-  );
-
-  const offsetMs = zonedAsUtc - utcGuess;
-  return new Date(utcGuess - offsetMs);
 }
 
 export class CalendarService {
@@ -142,6 +113,41 @@ export class CalendarService {
     await this.tenantService.getById(tenantId);
     const updated = await this.calendarRepository.upsertConfig(tenantId, input);
     return this.toPublic(tenantId, updated);
+  }
+
+  private async getEffectiveScheduleConfig(
+    tenantId: string,
+    record: TenantCalendarIntegration | null
+  ): Promise<TenantScheduleConfig> {
+    const tenant = await this.tenantService.getById(tenantId);
+    return resolveScheduleConfig(
+      tenant.scheduleConfig ?? null,
+      record
+        ? {
+            timezone: record.timezone,
+            startTime: record.businessHoursStart,
+            endTime: record.businessHoursEnd
+          }
+        : null
+    );
+  }
+
+  async getTenantScheduleConfig(tenantId: string): Promise<TenantScheduleConfig> {
+    const record = await this.calendarRepository.findByTenantId(tenantId);
+    return this.getEffectiveScheduleConfig(tenantId, record);
+  }
+
+  async updateTenantScheduleConfig(
+    tenantId: string,
+    input: TenantScheduleConfig
+  ): Promise<TenantScheduleConfig> {
+    const saved = await this.tenantService.updateScheduleConfig(tenantId, input);
+    await this.calendarRepository.upsertConfig(tenantId, {
+      timezone: saved.timezone,
+      businessHoursStart: saved.startTime,
+      businessHoursEnd: saved.endTime
+    });
+    return saved;
   }
 
   private signState(params: {
@@ -382,10 +388,11 @@ export class CalendarService {
     return refreshed.accessToken;
   }
 
-  async checkAvailability(tenantId: string, date: string) {
+  async checkAvailability(tenantId: string, date: string, now: Date = new Date()) {
     const record = await this.calendarRepository.findByTenantId(tenantId);
     if (!record || record.status !== "connected") {
       return {
+        available: false,
         connected: false,
         date,
         availableSlots: [] as string[],
@@ -394,36 +401,102 @@ export class CalendarService {
       };
     }
 
+    const scheduleConfig = await this.getEffectiveScheduleConfig(tenantId, record);
+    const dayValidation = validateBusinessDay(date, scheduleConfig, now);
+    if (!dayValidation.valid) {
+      return {
+        available: false,
+        connected: true,
+        date,
+        availableSlots: [] as string[],
+        reason: dayValidation.reason,
+        ...(dayValidation.holidayName ? { holidayName: dayValidation.holidayName } : {}),
+        message: dayValidation.message,
+        suggestedNextBusinessDay: dayValidation.suggestedNextBusinessDay
+      };
+    }
+
     try {
       const accessToken = await this.ensureValidAccessToken(record);
       const dayStartUtc = zonedDateTimeToUtc(
         date,
-        record.businessHoursStart,
-        record.timezone
+        scheduleConfig.startTime,
+        scheduleConfig.timezone
       );
       const dayEndUtc = zonedDateTimeToUtc(
         date,
-        record.businessHoursEnd,
-        record.timezone
+        scheduleConfig.endTime,
+        scheduleConfig.timezone
       );
 
-      const busyIntervals = await this.googleClient.getFreeBusy({
-        accessToken,
-        calendarId: record.calendarId,
-        timeMin: dayStartUtc.toISOString(),
-        timeMax: dayEndUtc.toISOString(),
-        timeZone: record.timezone
+      const [busyIntervals, events] = await Promise.all([
+        this.googleClient.getFreeBusy({
+          accessToken,
+          calendarId: record.calendarId,
+          timeMin: dayStartUtc.toISOString(),
+          timeMax: dayEndUtc.toISOString(),
+          timeZone: scheduleConfig.timezone
+        }),
+        this.googleClient.listEvents
+          ? this.googleClient.listEvents({
+              accessToken,
+              calendarId: record.calendarId,
+              timeMin: dayStartUtc.toISOString(),
+              timeMax: dayEndUtc.toISOString(),
+              timeZone: scheduleConfig.timezone
+            })
+          : Promise.resolve([])
+      ]);
+
+      const hasAllDayBusyEvent = events.some((event) => {
+        if (event.status === "cancelled" || event.transparency === "transparent") {
+          return false;
+        }
+        const startDate = event.start?.date;
+        if (!startDate || event.start?.dateTime) {
+          return false;
+        }
+        const endDate = event.end?.date;
+        return startDate <= date && (!endDate || date < endDate);
       });
 
-      const startMin = parseTimeToMinutes(record.businessHoursStart);
-      const endMin = parseTimeToMinutes(record.businessHoursEnd);
+      if (hasAllDayBusyEvent) {
+        return {
+          available: false,
+          connected: true,
+          date,
+          timezone: scheduleConfig.timezone,
+          slotDurationMinutes: record.slotDurationMinutes,
+          availableSlots: [] as string[],
+          message: "A agenda está totalmente ocupada nesta data."
+        };
+      }
+
+      const startMin = parseTimeToMinutes(scheduleConfig.startTime);
+      const endMin = parseTimeToMinutes(scheduleConfig.endTime);
       const step = record.slotDurationMinutes;
       const availableSlots: string[] = [];
 
       for (let m = startMin; m + step <= endMin; m += step) {
         const slotTime = formatMinutesToTime(m);
-        const slotStart = zonedDateTimeToUtc(date, slotTime, record.timezone).getTime();
+        const slotStartUtc = zonedDateTimeToUtc(
+          date,
+          slotTime,
+          scheduleConfig.timezone
+        );
+        const slotStart = slotStartUtc.getTime();
         const slotEnd = slotStart + step * 60_000;
+        const slotEndUtc = new Date(slotEnd);
+
+        const slotValidation = validateBusinessSlot(
+          slotStartUtc.toISOString(),
+          slotEndUtc.toISOString(),
+          scheduleConfig,
+          now
+        );
+        if (!slotValidation.valid) {
+          continue;
+        }
 
         const overlaps = busyIntervals.some((busy) => {
           const bStart = new Date(busy.start).getTime();
@@ -437,9 +510,10 @@ export class CalendarService {
       }
 
       return {
+        available: availableSlots.length > 0,
         connected: true,
         date,
-        timezone: record.timezone,
+        timezone: scheduleConfig.timezone,
         slotDurationMinutes: record.slotDurationMinutes,
         availableSlots
       };
@@ -447,6 +521,7 @@ export class CalendarService {
       const errorMessage =
         error instanceof Error ? error.message : "Erro ao consultar Google Calendar";
       return {
+        available: false,
         connected: false,
         date,
         availableSlots: [] as string[],
@@ -465,7 +540,8 @@ export class CalendarService {
       attendeeName: string;
       attendeeEmail: string;
       topic?: string;
-    }
+    },
+    now: Date = new Date()
   ) {
     const record = await this.calendarRepository.findByTenantId(tenantId);
     if (!record || record.status !== "connected") {
@@ -477,17 +553,41 @@ export class CalendarService {
       };
     }
 
+    const scheduleConfig = await this.getEffectiveScheduleConfig(tenantId, record);
+    const startUtc = zonedDateTimeToUtc(
+      input.date,
+      input.time,
+      scheduleConfig.timezone
+    );
+    const endUtc = new Date(startUtc.getTime() + record.slotDurationMinutes * 60_000);
+
+    const validation = validateBusinessSlot(
+      startUtc.toISOString(),
+      endUtc.toISOString(),
+      scheduleConfig,
+      now
+    );
+
+    if (!validation.valid) {
+      return {
+        scheduled: false,
+        error: "OUTSIDE_BUSINESS_HOURS" as const,
+        reason: validation.reason,
+        ...(validation.holidayName ? { holidayName: validation.holidayName } : {}),
+        suggestedNextBusinessDay: validation.suggestedNextBusinessDay,
+        message: validation.message
+      };
+    }
+
     try {
       const accessToken = await this.ensureValidAccessToken(record);
-      const startUtc = zonedDateTimeToUtc(input.date, input.time, record.timezone);
-      const endUtc = new Date(startUtc.getTime() + record.slotDurationMinutes * 60_000);
 
       const created = await this.googleClient.createMeetEvent({
         accessToken,
         calendarId: record.calendarId,
         startIso: startUtc.toISOString(),
         endIso: endUtc.toISOString(),
-        timeZone: record.timezone,
+        timeZone: scheduleConfig.timezone,
         summary: input.topic ? `${input.topic} — ${input.attendeeName}` : `Reunião — ${input.attendeeName}`,
         description: `Agendado via atendimento virtual para ${input.attendeeName} (${input.attendeeEmail}).`,
         attendeeEmail: input.attendeeEmail,
@@ -510,7 +610,7 @@ export class CalendarService {
         eventId: created.eventId,
         date: input.date,
         time: input.time,
-        timezone: record.timezone,
+        timezone: scheduleConfig.timezone,
         hangoutLink: created.hangoutLink,
         htmlLink: created.htmlLink
       };

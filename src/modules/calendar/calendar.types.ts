@@ -62,6 +62,20 @@ export interface GoogleCalendarBusyInterval {
   end: string;
 }
 
+export interface GoogleCalendarEventItem {
+  id?: string | undefined;
+  status?: string | undefined;
+  transparency?: string | undefined;
+  start?: {
+    date?: string | undefined;
+    dateTime?: string | undefined;
+  } | undefined;
+  end?: {
+    date?: string | undefined;
+    dateTime?: string | undefined;
+  } | undefined;
+}
+
 export interface GoogleCalendarClient {
   exchangeCode(code: string): Promise<{
     accessToken: string;
@@ -79,6 +93,13 @@ export interface GoogleCalendarClient {
     timeMax: string;
     timeZone: string;
   }): Promise<GoogleCalendarBusyInterval[]>;
+  listEvents?(params: {
+    accessToken: string;
+    calendarId: string;
+    timeMin: string;
+    timeMax: string;
+    timeZone: string;
+  }): Promise<GoogleCalendarEventItem[]>;
   createMeetEvent(params: {
     accessToken: string;
     calendarId: string;

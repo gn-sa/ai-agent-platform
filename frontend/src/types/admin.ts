@@ -175,6 +175,19 @@ export interface UpdateTenantCalendarInput {
   timezone?: string;
 }
 
+export interface TenantScheduleConfig {
+  timezone: string;
+  workingDays: number[];
+  startTime: string;
+  endTime: string;
+  lunchStart?: string | null;
+  lunchEnd?: string | null;
+  holidayCountry: string;
+  holidayState?: string | null;
+  customBlockedDates: string[];
+  minNoticeMinutes: number;
+}
+
 export interface AdminTenantMercadoLivre {
   tenantId: string;
   status: "connected" | "disconnected";

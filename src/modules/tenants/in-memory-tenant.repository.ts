@@ -28,6 +28,7 @@ export class InMemoryTenantRepository implements TenantRepository {
       slug: input.slug,
       status: input.status ?? "active",
       allowedOrigins: [...(input.allowedOrigins ?? [])],
+      scheduleConfig: input.scheduleConfig ?? null,
       createdAt: new Date()
     };
 
@@ -67,6 +68,9 @@ export class InMemoryTenantRepository implements TenantRepository {
       ...(input.status !== undefined ? { status: input.status } : {}),
       ...(input.allowedOrigins !== undefined
         ? { allowedOrigins: [...input.allowedOrigins] }
+        : {}),
+      ...(input.scheduleConfig !== undefined
+        ? { scheduleConfig: input.scheduleConfig }
         : {})
     };
 

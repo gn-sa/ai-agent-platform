@@ -95,6 +95,7 @@ export default async function AdminTenantDetailPage({
       <TenantCalendarManager
         tenantId={data.tenant.id}
         initialCalendar={data.calendar}
+        initialSchedule={data.scheduleConfig}
       />
 
       <TenantLeadsCard tenantId={data.tenant.id} leads={data.leads} />

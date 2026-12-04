@@ -33,6 +33,7 @@ model Tenant {
   slug                    String                         @unique
   status                  TenantStatus                   @default(active)
   allowedOrigins          String[]                       @default([])
+  scheduleConfig          Json?
   createdAt               DateTime                       @default(now())
   agents                  Agent[]
   conversations           Conversation[]

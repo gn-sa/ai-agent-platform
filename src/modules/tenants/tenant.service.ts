@@ -1,3 +1,7 @@
+import {
+  resolveScheduleConfig,
+  type TenantScheduleConfig
+} from "../calendar/business-schedule.js";
 import { TenantInactiveError, TenantNotFoundError } from "./tenant.errors.js";
 import type {
   CreateTenantInput,
@@ -33,6 +37,20 @@ export class TenantService {
     }
 
     return tenant;
+  }
+
+  async getScheduleConfig(tenantId: string): Promise<TenantScheduleConfig> {
+    const tenant = await this.getById(tenantId);
+    return resolveScheduleConfig(tenant.scheduleConfig ?? null);
+  }
+
+  async updateScheduleConfig(
+    tenantId: string,
+    config: TenantScheduleConfig
+  ): Promise<TenantScheduleConfig> {
+    const normalized = resolveScheduleConfig(config);
+    await this.updateTenant(tenantId, { scheduleConfig: normalized });
+    return normalized;
   }
 
   async resolveById(trustedTenantId: string): Promise<Tenant> {

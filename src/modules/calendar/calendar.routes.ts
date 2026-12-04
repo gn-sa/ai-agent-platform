@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { validateSchema } from "../../shared/http/validation.js";
 import { CalendarConnectTokenError } from "./calendar.errors.js";
+import { tenantScheduleConfigSchema } from "./business-schedule.js";
 import type { CalendarService } from "./calendar.service.js";
 
 const tenantParamsSchema = z.object({
@@ -68,6 +69,30 @@ export function registerCalendarAdminRoutes(
     const body = validateSchema(updateCalendarBodySchema, request.body);
 
     const updated = await calendarService.updateTenantCalendar(params.tenantId, body);
+    return reply.status(200).send({ data: updated });
+  });
+
+  app.get("/tenants/:tenantId/calendar/schedule", async (request, reply) => {
+    const params = validateSchema(
+      tenantParamsSchema,
+      request.params,
+      "Invalid route parameters"
+    );
+    const schedule = await calendarService.getTenantScheduleConfig(params.tenantId);
+    return reply.status(200).send({ data: schedule });
+  });
+
+  app.put("/tenants/:tenantId/calendar/schedule", async (request, reply) => {
+    const params = validateSchema(
+      tenantParamsSchema,
+      request.params,
+      "Invalid route parameters"
+    );
+    const body = validateSchema(tenantScheduleConfigSchema, request.body);
+    const updated = await calendarService.updateTenantScheduleConfig(
+      params.tenantId,
+      body
+    );
     return reply.status(200).send({ data: updated });
   });
 }

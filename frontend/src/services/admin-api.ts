@@ -15,6 +15,7 @@ import type {
   CreateAgentInput,
   CreateKnowledgeDocumentInput,
   CreateTenantInput,
+  TenantScheduleConfig,
   UpdateAgentInput,
   UpdateTenantCalendarInput,
   UpdateTenantInput,
@@ -359,6 +360,30 @@ export async function updateTenantCalendar(
 ): Promise<AdminTenantCalendar> {
   const payload = await requestJson<{ data: AdminTenantCalendar }>(
     `/api/admin/tenants/${encodeURIComponent(tenantId)}/calendar`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input)
+    }
+  );
+  return payload.data;
+}
+
+export async function getTenantCalendarSchedule(
+  tenantId: string
+): Promise<TenantScheduleConfig> {
+  const payload = await requestJson<{ data: TenantScheduleConfig }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/calendar/schedule`,
+    { method: "GET" }
+  );
+  return payload.data;
+}
+
+export async function updateTenantCalendarSchedule(
+  tenantId: string,
+  input: TenantScheduleConfig
+): Promise<TenantScheduleConfig> {
+  const payload = await requestJson<{ data: TenantScheduleConfig }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/calendar/schedule`,
     {
       method: "PUT",
       body: JSON.stringify(input)

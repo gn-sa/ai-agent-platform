@@ -16,7 +16,8 @@ import type {
   AdminTenant,
   AdminTenantCalendar,
   AdminTenantMercadoLivre,
-  AdminToolCatalogItem
+  AdminToolCatalogItem,
+  TenantScheduleConfig
 } from "@/types/admin";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,6 +41,7 @@ export interface AdminTenantDetailData {
   knowledgeDocuments: AdminKnowledgeDocument[];
   channels: AdminChannelConnection[];
   calendar: AdminTenantCalendar | null;
+  scheduleConfig: TenantScheduleConfig | null;
   leads: AdminLeadSummary[];
   mercadoLivre: AdminTenantMercadoLivre | null;
   notFound: boolean;
@@ -155,6 +157,7 @@ export async function fetchAdminTenantDetailData(
       knowledgeDocuments: [],
       channels: [],
       calendar: null,
+      scheduleConfig: null,
       leads: [],
       mercadoLivre: null,
       notFound: true,
@@ -172,6 +175,7 @@ export async function fetchAdminTenantDetailData(
       knowledgeDocuments: [],
       channels: [],
       calendar: null,
+      scheduleConfig: null,
       leads: [],
       mercadoLivre: null,
       notFound: false,
@@ -192,6 +196,7 @@ export async function fetchAdminTenantDetailData(
       knowledgeDocuments,
       channels,
       calendar,
+      scheduleConfig,
       leads,
       mercadoLivre
     ] = await Promise.all([
@@ -217,6 +222,10 @@ export async function fetchAdminTenantDetailData(
         `tenants/${tenantId}/calendar`,
         adminApiKey
       ),
+      fetchBackendResource<TenantScheduleConfig>(
+        `tenants/${tenantId}/calendar/schedule`,
+        adminApiKey
+      ).catch(() => null),
       fetchBackendResource<AdminLeadSummary[]>(`tenants/${tenantId}/leads`, adminApiKey),
       fetchBackendResource<AdminTenantMercadoLivre>(
         `tenants/${tenantId}/mercadolivre`,
@@ -232,6 +241,7 @@ export async function fetchAdminTenantDetailData(
       knowledgeDocuments,
       channels,
       calendar,
+      scheduleConfig,
       leads,
       mercadoLivre,
       notFound: false,
@@ -247,6 +257,7 @@ export async function fetchAdminTenantDetailData(
         knowledgeDocuments: [],
         channels: [],
         calendar: null,
+        scheduleConfig: null,
         leads: [],
         mercadoLivre: null,
         notFound: true,
@@ -262,6 +273,7 @@ export async function fetchAdminTenantDetailData(
       knowledgeDocuments: [],
       channels: [],
       calendar: null,
+      scheduleConfig: null,
       leads: [],
       mercadoLivre: null,
       notFound: false,

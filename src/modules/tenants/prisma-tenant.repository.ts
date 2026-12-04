@@ -1,4 +1,9 @@
-import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
+import {
+  Prisma,
+  type PrismaClient,
+  type Tenant as PrismaTenant
+} from "../../generated/prisma/client.js";
+import type { TenantScheduleConfig } from "../calendar/business-schedule.js";
 import { TenantAlreadyExistsError } from "./tenant.errors.js";
 import type {
   CreateTenantInput,
@@ -6,6 +11,18 @@ import type {
   TenantRepository,
   UpdateTenantInput
 } from "./tenant.types.js";
+
+function toDomainTenant(record: PrismaTenant): Tenant {
+  return {
+    id: record.id,
+    name: record.name,
+    slug: record.slug,
+    status: record.status,
+    allowedOrigins: record.allowedOrigins,
+    scheduleConfig: (record.scheduleConfig as TenantScheduleConfig | null) ?? null,
+    createdAt: record.createdAt
+  };
+}
 
 export class PrismaTenantRepository implements TenantRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -18,11 +35,19 @@ export class PrismaTenantRepository implements TenantRepository {
           name: input.name,
           slug: input.slug,
           status: input.status ?? "active",
-          allowedOrigins: [...(input.allowedOrigins ?? [])]
+          allowedOrigins: [...(input.allowedOrigins ?? [])],
+          ...(input.scheduleConfig !== undefined
+            ? {
+                scheduleConfig:
+                  input.scheduleConfig === null
+                    ? Prisma.JsonNull
+                    : (input.scheduleConfig as unknown as Prisma.InputJsonValue)
+              }
+            : {})
         }
       });
 
-      return created;
+      return toDomainTenant(created);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         const target = Array.isArray(error.meta?.target) ? error.meta.target : [];
@@ -37,21 +62,24 @@ export class PrismaTenantRepository implements TenantRepository {
   }
 
   async findAll(): Promise<Tenant[]> {
-    return this.prisma.tenant.findMany({
+    const records = await this.prisma.tenant.findMany({
       orderBy: { createdAt: "desc" }
     });
+    return records.map(toDomainTenant);
   }
 
   async findById(id: string): Promise<Tenant | null> {
-    return this.prisma.tenant.findUnique({
+    const record = await this.prisma.tenant.findUnique({
       where: { id }
     });
+    return record ? toDomainTenant(record) : null;
   }
 
   async findBySlug(slug: string): Promise<Tenant | null> {
-    return this.prisma.tenant.findUnique({
+    const record = await this.prisma.tenant.findUnique({
       where: { slug }
     });
+    return record ? toDomainTenant(record) : null;
   }
 
   async update(id: string, input: UpdateTenantInput): Promise<Tenant | null> {
@@ -64,16 +92,26 @@ export class PrismaTenantRepository implements TenantRepository {
         return null;
       }
 
-      return tx.tenant.update({
+      const updated = await tx.tenant.update({
         where: { id: existing.id },
         data: {
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.status !== undefined ? { status: input.status } : {}),
           ...(input.allowedOrigins !== undefined
             ? { allowedOrigins: [...input.allowedOrigins] }
+            : {}),
+          ...(input.scheduleConfig !== undefined
+            ? {
+                scheduleConfig:
+                  input.scheduleConfig === null
+                    ? Prisma.JsonNull
+                    : (input.scheduleConfig as unknown as Prisma.InputJsonValue)
+              }
             : {})
         }
       });
+
+      return toDomainTenant(updated);
     });
   }
 }

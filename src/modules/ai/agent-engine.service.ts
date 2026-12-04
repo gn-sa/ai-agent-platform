@@ -51,7 +51,7 @@ const PLAIN_TEXT_STYLE_DIRECTIVE =
   "Formato obrigatório: responda sempre em texto simples adequado para chat e WhatsApp, sem usar asteriscos (** ou *), hashtags (#) ou travessões (—).";
 
 const SCHEDULING_GUARD_DIRECTIVE =
-  "Regra crítica de agendamento: é estritamente proibido inventar, supor ou fabricar links do Google Meet (meet.google.com), horários disponíveis ou confirmações de agendamento. Nunca confirme uma reunião nem forneça um link do Google Meet sem antes chamar a ferramenta schedule_meet_meeting e receber dela um retorno explícito com scheduled: true e o hangoutLink real retornado pela API do Google. Se a ferramenta retornar scheduled: false, connected: false ou error, informe claramente que não foi possível concluir o agendamento automático e não invente nenhum link.";
+  "Regra crítica de agendamento: é estritamente proibido inventar, supor ou fabricar links do Google Meet (meet.google.com), horários disponíveis ou confirmações de agendamento. Nunca confirme uma reunião nem forneça um link do Google Meet sem antes chamar a ferramenta schedule_meet_meeting e receber dela um retorno explícito com scheduled: true e o hangoutLink real retornado pela API do Google. Nunca insista em horários bloqueados por fim de semana, feriado, data bloqueada ou fora do expediente; quando a ferramenta retornar available: false, scheduled: false, OUTSIDE_BUSINESS_HOURS ou suggestedNextBusinessDay, explique o motivo ao visitante e proponha alternativas a partir do suggestedNextBusinessDay retornado pela ferramenta. Se a ferramenta retornar connected: false ou error, informe claramente que não foi possível concluir o agendamento automático e não invente nenhum link.";
 
 const DEFAULT_MAX_TOOL_CALLS = 5;
 

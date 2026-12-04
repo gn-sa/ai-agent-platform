@@ -1,3 +1,5 @@
+import type { TenantScheduleConfig } from "../calendar/business-schedule.js";
+
 export type TenantStatus = "active" | "inactive";
 
 export interface Tenant {
@@ -6,6 +8,7 @@ export interface Tenant {
   slug: string;
   status: TenantStatus;
   allowedOrigins: string[];
+  scheduleConfig?: TenantScheduleConfig | null | undefined;
   createdAt: Date;
 }
 
@@ -15,12 +18,14 @@ export interface CreateTenantInput {
   slug: string;
   status?: TenantStatus;
   allowedOrigins?: string[];
+  scheduleConfig?: TenantScheduleConfig | null | undefined;
 }
 
 export interface UpdateTenantInput {
   name?: string;
   status?: TenantStatus;
   allowedOrigins?: string[];
+  scheduleConfig?: TenantScheduleConfig | null | undefined;
 }
 
 export interface TenantRepository {

@@ -1,6 +1,7 @@
 import type {
   GoogleCalendarBusyInterval,
-  GoogleCalendarClient
+  GoogleCalendarClient,
+  GoogleCalendarEventItem
 } from "./calendar.types.js";
 
 export interface GoogleOAuthConfig {
@@ -103,6 +104,39 @@ export class FetchGoogleCalendarClient implements GoogleCalendarClient {
     };
 
     return data.calendars?.[params.calendarId]?.busy ?? [];
+  }
+
+  async listEvents(params: {
+    accessToken: string;
+    calendarId: string;
+    timeMin: string;
+    timeMax: string;
+    timeZone: string;
+  }): Promise<GoogleCalendarEventItem[]> {
+    const url = new URL(
+      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(params.calendarId)}/events`
+    );
+    url.searchParams.set("timeMin", params.timeMin);
+    url.searchParams.set("timeMax", params.timeMax);
+    url.searchParams.set("timeZone", params.timeZone);
+    url.searchParams.set("singleEvents", "true");
+
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`Google Calendar events.list failed with status ${response.status}`);
+    }
+
+    const data = (await response.json()) as {
+      items?: GoogleCalendarEventItem[];
+    };
+
+    return data.items ?? [];
   }
 
   async createMeetEvent(params: {
