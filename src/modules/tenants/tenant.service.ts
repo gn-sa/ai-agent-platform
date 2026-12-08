@@ -7,6 +7,7 @@ import type {
   CreateTenantInput,
   Tenant,
   TenantRepository,
+  TenantWhatsAppConfig,
   UpdateTenantInput
 } from "./tenant.types.js";
 
@@ -50,6 +51,38 @@ export class TenantService {
   ): Promise<TenantScheduleConfig> {
     const normalized = resolveScheduleConfig(config);
     await this.updateTenant(tenantId, { scheduleConfig: normalized });
+    return normalized;
+  }
+
+  async getWhatsAppConfig(tenantId: string): Promise<TenantWhatsAppConfig> {
+    const tenant = await this.getById(tenantId);
+    const existing = tenant.whatsappConfig;
+    return {
+      provider: existing?.provider ?? "NONE",
+      debounceMs: existing?.debounceMs ?? 4000,
+      humanTakeoverMinutes: existing?.humanTakeoverMinutes ?? 45,
+      ...(existing?.metaPhoneNumberId ? { metaPhoneNumberId: existing.metaPhoneNumberId } : {}),
+      ...(existing?.metaAccessToken ? { metaAccessToken: existing.metaAccessToken } : {}),
+      ...(existing?.metaVerifyToken ? { metaVerifyToken: existing.metaVerifyToken } : {}),
+      ...(existing?.metaAppSecret ? { metaAppSecret: existing.metaAppSecret } : {}),
+      ...(existing?.evolutionBaseUrl ? { evolutionBaseUrl: existing.evolutionBaseUrl } : {}),
+      ...(existing?.evolutionApiKey ? { evolutionApiKey: existing.evolutionApiKey } : {}),
+      ...(existing?.evolutionInstanceName
+        ? { evolutionInstanceName: existing.evolutionInstanceName }
+        : {})
+    };
+  }
+
+  async updateWhatsAppConfig(
+    tenantId: string,
+    config: TenantWhatsAppConfig
+  ): Promise<TenantWhatsAppConfig> {
+    const normalized: TenantWhatsAppConfig = {
+      ...config,
+      debounceMs: config.debounceMs ?? 4000,
+      humanTakeoverMinutes: config.humanTakeoverMinutes ?? 45
+    };
+    await this.updateTenant(tenantId, { whatsappConfig: normalized });
     return normalized;
   }
 

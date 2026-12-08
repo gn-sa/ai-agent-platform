@@ -34,6 +34,7 @@ model Tenant {
   status                  TenantStatus                   @default(active)
   allowedOrigins          String[]                       @default([])
   scheduleConfig          Json?
+  whatsappConfig          Json?
   createdAt               DateTime                       @default(now())
   agents                  Agent[]
   conversations           Conversation[]
@@ -71,10 +72,12 @@ model Conversation {
   id                 String                @id @default(uuid())
   tenantId           String
   agentId            String
-  channel            String
+  channel            String                @default("web")
   visitorId          String?
+  externalContactId  String?
   status             ConversationStatus    @default(open)
   aiPaused           Boolean               @default(false)
+  humanPausedUntil   DateTime?
   handoffRequestedAt DateTime?
   handoffReason      String?               @db.Text
   handoffSummary     String?               @db.Text
@@ -90,19 +93,23 @@ model Conversation {
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([tenantId, channel, visitorId, status])
+  @@index([tenantId, externalContactId])
   @@map("conversations")
 }
 
 model ConversationMessage {
-  id             String       @id @default(uuid())
-  conversationId String
-  tenantId       String
-  role           MessageRole
-  content        String
-  createdAt      DateTime     @default(now())
-  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  conversation   Conversation @relation(fields: [conversationId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  id                String       @id @default(uuid())
+  conversationId    String
+  tenantId          String
+  role              MessageRole
+  content           String
+  inputType         String       @default("text")
+  externalMessageId String?
+  createdAt         DateTime     @default(now())
+  tenant            Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  conversation      Conversation @relation(fields: [conversationId, tenantId], references: [id, tenantId], onDelete: Restrict)
 
+  @@unique([tenantId, externalMessageId])
   @@index([tenantId, conversationId, createdAt])
   @@map("conversation_messages")
 }

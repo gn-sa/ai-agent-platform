@@ -204,3 +204,35 @@ export interface UpdateTenantMercadoLivreInput {
   autoReplyQuestions?: boolean;
   autoReplyMessages?: boolean;
 }
+
+export type WhatsAppProviderType = "NONE" | "META_CLOUD" | "EVOLUTION";
+
+export interface AdminTenantWhatsAppConfig {
+  provider: WhatsAppProviderType;
+  debounceMs: number;
+  humanTakeoverMinutes: number;
+  metaPhoneNumberId?: string;
+  metaAccessToken?: string;
+  metaVerifyToken?: string;
+  metaAppSecret?: string;
+  hasMetaAccessToken?: boolean;
+  hasMetaVerifyToken?: boolean;
+  hasMetaAppSecret?: boolean;
+  evolutionBaseUrl?: string;
+  evolutionApiKey?: string;
+  evolutionInstanceName?: string;
+  hasEvolutionApiKey?: boolean;
+}
+
+export interface UpdateTenantWhatsAppConfigInput {
+  provider: WhatsAppProviderType;
+  debounceMs?: number;
+  humanTakeoverMinutes?: number;
+  metaPhoneNumberId?: string;
+  metaAccessToken?: string;
+  metaVerifyToken?: string;
+  metaAppSecret?: string;
+  evolutionBaseUrl?: string;
+  evolutionApiKey?: string;
+  evolutionInstanceName?: string;
+}

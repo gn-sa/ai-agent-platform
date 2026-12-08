@@ -29,6 +29,7 @@ export class InMemoryTenantRepository implements TenantRepository {
       status: input.status ?? "active",
       allowedOrigins: [...(input.allowedOrigins ?? [])],
       scheduleConfig: input.scheduleConfig ?? null,
+      whatsappConfig: input.whatsappConfig ?? null,
       createdAt: new Date()
     };
 
@@ -71,6 +72,9 @@ export class InMemoryTenantRepository implements TenantRepository {
         : {}),
       ...(input.scheduleConfig !== undefined
         ? { scheduleConfig: input.scheduleConfig }
+        : {}),
+      ...(input.whatsappConfig !== undefined
+        ? { whatsappConfig: input.whatsappConfig }
         : {})
     };
 

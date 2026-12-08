@@ -17,6 +17,8 @@ export class InMemoryConversationMessageRepository
       tenantId: input.tenantId,
       role: input.role,
       content: input.content,
+      inputType: input.inputType ?? "text",
+      externalMessageId: input.externalMessageId ?? null,
       createdAt: new Date()
     };
 
@@ -25,6 +27,24 @@ export class InMemoryConversationMessageRepository
     this.messagesByConversationId.set(input.conversationId, existing);
 
     return message;
+  }
+
+  async findByExternalMessageId(
+    tenantId: string,
+    externalMessageId: string
+  ): Promise<ConversationMessage | null> {
+    for (const messages of this.messagesByConversationId.values()) {
+      for (const message of messages) {
+        if (
+          message.tenantId === tenantId &&
+          message.externalMessageId === externalMessageId
+        ) {
+          return message;
+        }
+      }
+    }
+
+    return null;
   }
 
   async findByConversationId(

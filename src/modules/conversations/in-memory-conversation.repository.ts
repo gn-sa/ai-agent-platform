@@ -18,8 +18,10 @@ export class InMemoryConversationRepository implements ConversationRepository {
       agentId: input.agentId,
       channel: input.channel,
       visitorId: input.visitorId ?? null,
+      externalContactId: input.externalContactId ?? null,
       status: "open",
       aiPaused: false,
+      humanPausedUntil: null,
       handoffRequestedAt: null,
       handoffReason: null,
       handoffSummary: null,
@@ -72,6 +74,48 @@ export class InMemoryConversationRepository implements ConversationRepository {
 
     matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     return matches[0] ?? null;
+  }
+
+  async findLatestOpenByExternalContact(
+    tenantId: string,
+    channel: string,
+    externalContactId: string
+  ): Promise<Conversation | null> {
+    const matches: Conversation[] = [];
+
+    for (const conversation of this.conversationsById.values()) {
+      if (
+        conversation.tenantId === tenantId &&
+        conversation.channel === channel &&
+        conversation.externalContactId === externalContactId &&
+        conversation.status === "open"
+      ) {
+        matches.push(conversation);
+      }
+    }
+
+    matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return matches[0] ?? null;
+  }
+
+  async setHumanPausedUntil(
+    tenantId: string,
+    conversationId: string,
+    pausedUntil: Date | null
+  ): Promise<Conversation | null> {
+    const existing = await this.findById(tenantId, conversationId);
+    if (!existing) {
+      return null;
+    }
+
+    const updated: Conversation = {
+      ...existing,
+      humanPausedUntil: pausedUntil,
+      updatedAt: new Date()
+    };
+
+    this.conversationsById.set(updated.id, updated);
+    return updated;
   }
 
   async requestHandoff(

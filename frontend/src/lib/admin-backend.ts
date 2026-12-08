@@ -16,6 +16,7 @@ import type {
   AdminTenant,
   AdminTenantCalendar,
   AdminTenantMercadoLivre,
+  AdminTenantWhatsAppConfig,
   AdminToolCatalogItem,
   TenantScheduleConfig
 } from "@/types/admin";
@@ -44,6 +45,7 @@ export interface AdminTenantDetailData {
   scheduleConfig: TenantScheduleConfig | null;
   leads: AdminLeadSummary[];
   mercadoLivre: AdminTenantMercadoLivre | null;
+  whatsappConfig: AdminTenantWhatsAppConfig | null;
   notFound: boolean;
   backendError: string | null;
 }
@@ -160,6 +162,7 @@ export async function fetchAdminTenantDetailData(
       scheduleConfig: null,
       leads: [],
       mercadoLivre: null,
+      whatsappConfig: null,
       notFound: true,
       backendError: null
     };
@@ -178,6 +181,7 @@ export async function fetchAdminTenantDetailData(
       scheduleConfig: null,
       leads: [],
       mercadoLivre: null,
+      whatsappConfig: null,
       notFound: false,
       backendError: "A chave administrativa não está configurada no servidor."
     };
@@ -198,7 +202,8 @@ export async function fetchAdminTenantDetailData(
       calendar,
       scheduleConfig,
       leads,
-      mercadoLivre
+      mercadoLivre,
+      whatsappConfig
     ] = await Promise.all([
       fetchBackendResource<AdminAgent>(`tenants/${tenantId}/agents`, adminApiKey).catch(
         (error: unknown) => {
@@ -230,7 +235,11 @@ export async function fetchAdminTenantDetailData(
       fetchBackendResource<AdminTenantMercadoLivre>(
         `tenants/${tenantId}/mercadolivre`,
         adminApiKey
-      )
+      ),
+      fetchBackendResource<AdminTenantWhatsAppConfig>(
+        `tenants/${tenantId}/whatsapp`,
+        adminApiKey
+      ).catch(() => null)
     ]);
 
     return {
@@ -244,6 +253,7 @@ export async function fetchAdminTenantDetailData(
       scheduleConfig,
       leads,
       mercadoLivre,
+      whatsappConfig,
       notFound: false,
       backendError: null
     };
@@ -260,6 +270,7 @@ export async function fetchAdminTenantDetailData(
         scheduleConfig: null,
         leads: [],
         mercadoLivre: null,
+        whatsappConfig: null,
         notFound: true,
         backendError: null
       };
@@ -276,6 +287,7 @@ export async function fetchAdminTenantDetailData(
       scheduleConfig: null,
       leads: [],
       mercadoLivre: null,
+      whatsappConfig: null,
       notFound: false,
       backendError: formatBackendErrorMessage(error)
     };

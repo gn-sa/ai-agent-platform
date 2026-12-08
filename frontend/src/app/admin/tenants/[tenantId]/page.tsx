@@ -7,6 +7,7 @@ import { TenantKnowledgeManager } from "@/components/admin/TenantKnowledgeManage
 import { TenantLeadsCard } from "@/components/admin/TenantLeadsCard";
 import { TenantMercadoLivreManager } from "@/components/admin/TenantMercadoLivreManager";
 import { TenantSettingsForm } from "@/components/admin/TenantSettingsForm";
+import { TenantWhatsAppManager } from "@/components/admin/TenantWhatsAppManager";
 import {
   fetchAdminTenantDetailData,
   requireAdminServerSession
@@ -104,6 +105,12 @@ export default async function AdminTenantDetailPage({
         tenantId={data.tenant.id}
         tenantSlug={data.tenant.slug}
         initialChannels={data.channels}
+      />
+
+      <TenantWhatsAppManager
+        tenantId={data.tenant.id}
+        tenantSlug={data.tenant.slug}
+        initialConfig={data.whatsappConfig}
       />
 
       <TenantMercadoLivreManager

@@ -53,6 +53,12 @@ import {
   registerMercadoLivreWebhookRoutes
 } from "./modules/mercadolivre/mercado-livre.routes.js";
 import { MercadoLivreService } from "./modules/mercadolivre/mercado-livre.service.js";
+import { AudioTranscriptionService } from "./modules/whatsapp/audio-transcription.service.js";
+import { WhatsAppOrchestratorService } from "./modules/whatsapp/whatsapp-orchestrator.service.js";
+import {
+  registerWhatsAppAdminRoutes,
+  registerWhatsAppWebhookRoutes
+} from "./modules/whatsapp/whatsapp.routes.js";
 import { registerAdminAuthHook } from "./shared/http/admin-auth.js";
 import { registerErrorHandler } from "./shared/http/error-handler.js";
 import {
@@ -76,6 +82,7 @@ export interface AppDependencies {
   leadService?: LeadService | undefined;
   calendarService?: CalendarService | undefined;
   mercadoLivreService?: MercadoLivreService | undefined;
+  whatsAppOrchestratorService?: WhatsAppOrchestratorService | undefined;
   adminFrontendUrl?: string | undefined;
   adminApiKey?: string | undefined;
   nodeEnv?: string | undefined;
@@ -151,6 +158,16 @@ function createDefaultDependencies(geminiApiKey?: string): AppDependencies {
     knowledgeService,
     new FetchMercadoLivreClient({})
   );
+  const audioTranscriptionService = new AudioTranscriptionService({
+    apiKey: geminiApiKey
+  });
+  const whatsAppOrchestratorService = new WhatsAppOrchestratorService(
+    tenantService,
+    agentService,
+    conversationService,
+    agentEngineService,
+    audioTranscriptionService
+  );
 
   return {
     tenantService,
@@ -166,7 +183,8 @@ function createDefaultDependencies(geminiApiKey?: string): AppDependencies {
     channelService,
     leadService,
     calendarService,
-    mercadoLivreService
+    mercadoLivreService,
+    whatsAppOrchestratorService
   };
 }
 
@@ -249,6 +267,16 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
           new FetchMercadoLivreClient({})
         )
       : defaults!.mercadoLivreService!);
+  const whatsAppOrchestratorService =
+    dependencies?.whatsAppOrchestratorService ??
+    defaults?.whatsAppOrchestratorService ??
+    new WhatsAppOrchestratorService(
+      tenantService,
+      agentService,
+      conversationService,
+      agentEngineService,
+      new AudioTranscriptionService({ apiKey: dependencies?.geminiApiKey })
+    );
 
   const trimmedKey = dependencies?.adminApiKey?.trim();
   const corsAllowedOrigins = dependencies?.corsAllowedOrigins ?? [];
@@ -355,6 +383,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
       registerChannelWebhookRoutes(webhookApp, channelService);
       registerGoogleOAuthWebhookRoutes(webhookApp, calendarService);
       registerMercadoLivreWebhookRoutes(webhookApp, mercadoLivreService);
+      registerWhatsAppWebhookRoutes(webhookApp, whatsAppOrchestratorService);
     },
     { prefix: "/api/webhooks" }
   );
@@ -372,6 +401,7 @@ export function createApp(dependencies?: Partial<AppDependencies>) {
       registerLeadAdminRoutes(adminApp, leadService);
       registerCalendarAdminRoutes(adminApp, calendarService);
       registerMercadoLivreAdminRoutes(adminApp, mercadoLivreService);
+      registerWhatsAppAdminRoutes(adminApp, tenantService);
     },
     { prefix: "/api/admin" }
   );

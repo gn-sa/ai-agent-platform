@@ -32,6 +32,8 @@ import { PrismaLeadRepository } from "./modules/leads/prisma-lead.repository.js"
 import { FetchMercadoLivreClient } from "./modules/mercadolivre/mercado-livre.client.js";
 import { MercadoLivreService } from "./modules/mercadolivre/mercado-livre.service.js";
 import { PrismaMercadoLivreRepository } from "./modules/mercadolivre/prisma-mercado-livre.repository.js";
+import { AudioTranscriptionService } from "./modules/whatsapp/audio-transcription.service.js";
+import { WhatsAppOrchestratorService } from "./modules/whatsapp/whatsapp-orchestrator.service.js";
 import { PrismaIpRateLimiter } from "./shared/http/rate-limit.js";
 
 function createDatabaseDependencies(
@@ -134,6 +136,13 @@ function createDatabaseDependencies(
       adminFrontendUrl: env.ADMIN_FRONTEND_URL
     }
   );
+  const whatsAppOrchestratorService = new WhatsAppOrchestratorService(
+    tenantService,
+    agentService,
+    conversationService,
+    agentEngineService,
+    new AudioTranscriptionService({ apiKey: env.GEMINI_API_KEY })
+  );
 
   return {
     tenantService,
@@ -149,7 +158,8 @@ function createDatabaseDependencies(
     channelService,
     leadService,
     calendarService,
-    mercadoLivreService
+    mercadoLivreService,
+    whatsAppOrchestratorService
   };
 }
 

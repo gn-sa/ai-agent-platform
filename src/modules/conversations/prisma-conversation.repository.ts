@@ -16,6 +16,7 @@ export class PrismaConversationRepository implements ConversationRepository {
         agentId: input.agentId,
         channel: input.channel,
         ...(input.visitorId ? { visitorId: input.visitorId } : {}),
+        ...(input.externalContactId ? { externalContactId: input.externalContactId } : {}),
         status: "open"
       }
     });
@@ -50,6 +51,46 @@ export class PrismaConversationRepository implements ConversationRepository {
         status: "open"
       },
       orderBy: { createdAt: "desc" }
+    });
+  }
+
+  async findLatestOpenByExternalContact(
+    tenantId: string,
+    channel: string,
+    externalContactId: string
+  ): Promise<Conversation | null> {
+    return this.prisma.conversation.findFirst({
+      where: {
+        tenantId,
+        channel,
+        externalContactId,
+        status: "open"
+      },
+      orderBy: { createdAt: "desc" }
+    });
+  }
+
+  async setHumanPausedUntil(
+    tenantId: string,
+    conversationId: string,
+    pausedUntil: Date | null
+  ): Promise<Conversation | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.conversation.findFirst({
+        where: {
+          id: conversationId,
+          tenantId
+        }
+      });
+
+      if (!existing) {
+        return null;
+      }
+
+      return tx.conversation.update({
+        where: { id: existing.id },
+        data: { humanPausedUntil: pausedUntil }
+      });
     });
   }
 

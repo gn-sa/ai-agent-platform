@@ -38,6 +38,7 @@ export interface RunAgentTurnInput {
   conversationId: string;
   userMessage: string;
   preferredProviders?: AIProviderName[];
+  skipPersistUserMessage?: boolean;
 }
 
 export interface RunAgentTurnResult {
@@ -51,7 +52,7 @@ const PLAIN_TEXT_STYLE_DIRECTIVE =
   "Formato obrigatório: responda sempre em texto simples adequado para chat e WhatsApp, sem usar asteriscos (** ou *), hashtags (#) ou travessões (—).";
 
 const SCHEDULING_GUARD_DIRECTIVE =
-  "Regra crítica de agendamento: é estritamente proibido inventar, supor ou fabricar links do Google Meet (meet.google.com), horários disponíveis ou confirmações de agendamento. Nunca confirme uma reunião nem forneça um link do Google Meet sem antes chamar a ferramenta schedule_meet_meeting e receber dela um retorno explícito com scheduled: true e o hangoutLink real retornado pela API do Google. Nunca insista em horários bloqueados por fim de semana, feriado, data bloqueada ou fora do expediente; quando a ferramenta retornar available: false, scheduled: false, OUTSIDE_BUSINESS_HOURS ou suggestedNextBusinessDay, explique o motivo ao visitante e proponha alternativas a partir do suggestedNextBusinessDay retornado pela ferramenta. Se a ferramenta retornar connected: false ou error, informe claramente que não foi possível concluir o agendamento automático e não invente nenhum link.";
+  "Regra crítica de agendamento: é estritamente proibido inventar, supor ou fabricar links do Google Meet (meet.google.com), horários disponíveis ou confirmações de agendamento. Nunca confirme uma reunião nem forneça um link do Google Meet sem antes chamar a ferramenta schedule_meet_meeting e receber dela um retorno explícito com scheduled: true e o hangoutLink real retornado pela API do Google. Nunca insista em horários bloqueados por fim de semana, feriado, data bloqueada ou fora do expediente; quando a ferramenta retornar available: false, scheduled: false, OUTSIDE_BUSINESS_HOURS ou suggestedNextBusinessDay, explique o motivo ao visitante e proponha alternativas a partir do suggestedNextBusinessDay retornado pela ferramenta. Aceite áudios normalmente para tirar dúvidas e escolher datas e horários, mas sempre peça educadamente que o cliente digite por escrito o nome completo e o e-mail antes de finalizar o agendamento (se a ferramenta retornar TEXT_CONFIRMATION_REQUIRED, peça que o cliente envie esses dados por escrito). Se a ferramenta retornar connected: false ou error, informe claramente que não foi possível concluir o agendamento automático e não invente nenhum link.";
 
 const DEFAULT_MAX_TOOL_CALLS = 5;
 
@@ -96,12 +97,14 @@ export class AgentEngineService {
     }
 
     if (conversation.aiPaused) {
-      await this.conversationService.addMessage({
-        tenantId: tenant.id,
-        conversationId: conversation.id,
-        role: "user",
-        content: input.userMessage
-      });
+      if (!input.skipPersistUserMessage) {
+        await this.conversationService.addMessage({
+          tenantId: tenant.id,
+          conversationId: conversation.id,
+          role: "user",
+          content: input.userMessage
+        });
+      }
 
       return {
         aiPaused: true,
@@ -123,12 +126,14 @@ export class AgentEngineService {
       conversation.id
     );
 
-    await this.conversationService.addMessage({
-      tenantId: tenant.id,
-      conversationId: conversation.id,
-      role: "user",
-      content: input.userMessage
-    });
+    if (!input.skipPersistUserMessage) {
+      await this.conversationService.addMessage({
+        tenantId: tenant.id,
+        conversationId: conversation.id,
+        role: "user",
+        content: input.userMessage
+      });
+    }
 
     const tools = this.buildAuthorizedTools(agent.allowedTools);
     const retrievedChunks = this.knowledgeService
@@ -160,7 +165,9 @@ export class AgentEngineService {
         role: msg.role,
         content: msg.content
       })),
-      { role: "user", content: input.userMessage }
+      ...(input.skipPersistUserMessage
+        ? []
+        : [{ role: "user" as const, content: input.userMessage }])
     ];
 
     let toolExecutionsCount = 0;

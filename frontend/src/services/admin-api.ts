@@ -11,6 +11,7 @@ import type {
   AdminTenant,
   AdminTenantCalendar,
   AdminTenantMercadoLivre,
+  AdminTenantWhatsAppConfig,
   AdminToolCatalogItem,
   CreateAgentInput,
   CreateKnowledgeDocumentInput,
@@ -20,6 +21,7 @@ import type {
   UpdateTenantCalendarInput,
   UpdateTenantInput,
   UpdateTenantMercadoLivreInput,
+  UpdateTenantWhatsAppConfigInput,
   UpsertChannelConnectionInput
 } from "@/types/admin";
 
@@ -424,6 +426,30 @@ export async function updateTenantMercadoLivre(
 ): Promise<AdminTenantMercadoLivre> {
   const payload = await requestJson<{ data: AdminTenantMercadoLivre }>(
     `/api/admin/tenants/${encodeURIComponent(tenantId)}/mercadolivre`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input)
+    }
+  );
+  return payload.data;
+}
+
+export async function getTenantWhatsAppConfig(
+  tenantId: string
+): Promise<AdminTenantWhatsAppConfig> {
+  const payload = await requestJson<{ data: AdminTenantWhatsAppConfig }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/whatsapp`,
+    { method: "GET" }
+  );
+  return payload.data;
+}
+
+export async function updateTenantWhatsAppConfig(
+  tenantId: string,
+  input: UpdateTenantWhatsAppConfigInput
+): Promise<AdminTenantWhatsAppConfig> {
+  const payload = await requestJson<{ data: AdminTenantWhatsAppConfig }>(
+    `/api/admin/tenants/${encodeURIComponent(tenantId)}/whatsapp`,
     {
       method: "PUT",
       body: JSON.stringify(input)

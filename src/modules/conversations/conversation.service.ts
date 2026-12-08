@@ -11,6 +11,7 @@ import type {
   ConversationMessageRepository,
   ConversationRepository,
   CreateConversationInput,
+  MessageInputType,
   MessageRole
 } from "./conversation.types.js";
 
@@ -19,6 +20,8 @@ export interface AddMessageInput {
   conversationId: string;
   role: MessageRole;
   content: string;
+  inputType?: MessageInputType;
+  externalMessageId?: string;
 }
 
 export class ConversationService {
@@ -41,7 +44,8 @@ export class ConversationService {
       tenantId: input.tenantId,
       agentId: agent.id,
       channel: input.channel,
-      ...(input.visitorId ? { visitorId: input.visitorId } : {})
+      ...(input.visitorId ? { visitorId: input.visitorId } : {}),
+      ...(input.externalContactId ? { externalContactId: input.externalContactId } : {})
     });
   }
 
@@ -61,6 +65,47 @@ export class ConversationService {
     }
 
     return this.createConversation(input);
+  }
+
+  async findOrCreateOpenConversationForExternalContact(input: {
+    tenantId: string;
+    agentId: string;
+    channel: string;
+    externalContactId: string;
+  }): Promise<Conversation> {
+    const existing = await this.conversationRepository.findLatestOpenByExternalContact(
+      input.tenantId,
+      input.channel,
+      input.externalContactId
+    );
+    if (existing) {
+      return existing;
+    }
+
+    return this.createConversation({
+      tenantId: input.tenantId,
+      agentId: input.agentId,
+      channel: input.channel,
+      externalContactId: input.externalContactId
+    });
+  }
+
+  async setHumanPausedUntil(
+    trustedTenantId: string,
+    conversationId: string,
+    pausedUntil: Date | null
+  ): Promise<Conversation> {
+    await this.getConversationById(trustedTenantId, conversationId);
+    const updated = await this.conversationRepository.setHumanPausedUntil(
+      trustedTenantId,
+      conversationId,
+      pausedUntil
+    );
+    if (!updated) {
+      throw new ConversationNotFoundError(conversationId);
+    }
+
+    return updated;
   }
 
   async getConversationById(
@@ -148,8 +193,20 @@ export class ConversationService {
       conversationId: conversation.id,
       tenantId: conversation.tenantId,
       role: input.role,
-      content: input.content
+      content: input.content,
+      ...(input.inputType ? { inputType: input.inputType } : {}),
+      ...(input.externalMessageId ? { externalMessageId: input.externalMessageId } : {})
     });
+  }
+
+  async findMessageByExternalId(
+    trustedTenantId: string,
+    externalMessageId: string
+  ): Promise<ConversationMessage | null> {
+    return this.messageRepository.findByExternalMessageId(
+      trustedTenantId,
+      externalMessageId
+    );
   }
 
   async getMessages(

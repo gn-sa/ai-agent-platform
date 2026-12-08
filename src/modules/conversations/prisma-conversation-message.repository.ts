@@ -17,7 +17,21 @@ export class PrismaConversationMessageRepository
         conversationId: input.conversationId,
         tenantId: input.tenantId,
         role: input.role,
-        content: input.content
+        content: input.content,
+        inputType: input.inputType ?? "text",
+        ...(input.externalMessageId ? { externalMessageId: input.externalMessageId } : {})
+      }
+    });
+  }
+
+  async findByExternalMessageId(
+    tenantId: string,
+    externalMessageId: string
+  ): Promise<ConversationMessage | null> {
+    return this.prisma.conversationMessage.findFirst({
+      where: {
+        tenantId,
+        externalMessageId
       }
     });
   }

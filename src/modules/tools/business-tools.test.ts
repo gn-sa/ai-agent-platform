@@ -319,6 +319,14 @@ describe("Stage 24 — Business Tools, Human Handoff, Leads & Google Calendar", 
     expect(avail.connected).toBe(true);
     expect(avail.availableSlots).toEqual(["09:30"]);
 
+    await setup.conversationService.addMessage({
+      tenantId: tenant.id,
+      conversationId: conv.id,
+      role: "user",
+      content: "João Pedro - joao@example.com",
+      inputType: "text"
+    });
+
     const scheduled = await setup.toolService.execute({
       name: "schedule_meet_meeting",
       rawArgs: {
@@ -401,6 +409,14 @@ describe("Stage 24 — Business Tools, Human Handoff, Leads & Google Calendar", 
     vi.mocked(setup.mockGoogleClient.createMeetEvent).mockRejectedValueOnce(
       new Error("Google Calendar createEvent failed with status 403")
     );
+
+    await setup.conversationService.addMessage({
+      tenantId: tenant.id,
+      conversationId: conv.id,
+      role: "user",
+      content: "João - joao@example.com",
+      inputType: "text"
+    });
 
     const failedResult = await setup.toolService.execute({
       name: "schedule_meet_meeting",

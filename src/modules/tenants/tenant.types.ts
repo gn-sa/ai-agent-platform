@@ -2,6 +2,23 @@ import type { TenantScheduleConfig } from "../calendar/business-schedule.js";
 
 export type TenantStatus = "active" | "inactive";
 
+export type WhatsAppProviderType = "NONE" | "META_CLOUD" | "EVOLUTION";
+
+export interface TenantWhatsAppConfig {
+  provider: WhatsAppProviderType;
+  debounceMs?: number;
+  humanTakeoverMinutes?: number;
+  // Meta Cloud API
+  metaPhoneNumberId?: string;
+  metaAccessToken?: string;
+  metaVerifyToken?: string;
+  metaAppSecret?: string;
+  // Evolution API
+  evolutionBaseUrl?: string;
+  evolutionApiKey?: string;
+  evolutionInstanceName?: string;
+}
+
 export interface Tenant {
   id: string;
   name: string;
@@ -9,6 +26,7 @@ export interface Tenant {
   status: TenantStatus;
   allowedOrigins: string[];
   scheduleConfig?: TenantScheduleConfig | null | undefined;
+  whatsappConfig?: TenantWhatsAppConfig | null | undefined;
   createdAt: Date;
 }
 
@@ -19,6 +37,7 @@ export interface CreateTenantInput {
   status?: TenantStatus;
   allowedOrigins?: string[];
   scheduleConfig?: TenantScheduleConfig | null | undefined;
+  whatsappConfig?: TenantWhatsAppConfig | null | undefined;
 }
 
 export interface UpdateTenantInput {
@@ -26,6 +45,7 @@ export interface UpdateTenantInput {
   status?: TenantStatus;
   allowedOrigins?: string[];
   scheduleConfig?: TenantScheduleConfig | null | undefined;
+  whatsappConfig?: TenantWhatsAppConfig | null | undefined;
 }
 
 export interface TenantRepository {

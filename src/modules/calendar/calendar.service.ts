@@ -49,6 +49,48 @@ function formatMinutesToTime(totalMinutes: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+function normalizeForComparison(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function hasTextConfirmationForAttendee(
+  sessionMessages: Array<{ role: string; content: string; inputType?: string }>,
+  attendeeName: string,
+  attendeeEmail: string
+): boolean {
+  const textUserContents = sessionMessages
+    .filter((msg) => msg.role === "user" && (msg.inputType ?? "text") === "text")
+    .map((msg) => normalizeForComparison(msg.content));
+
+  if (textUserContents.length === 0) {
+    return false;
+  }
+
+  const normalizedEmail = attendeeEmail.trim().toLowerCase();
+  const hasEmailInText = textUserContents.some((content) =>
+    content.includes(normalizedEmail)
+  );
+  if (!hasEmailInText) {
+    return false;
+  }
+
+  const nameTokens = normalizeForComparison(attendeeName)
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 2);
+
+  if (nameTokens.length === 0) {
+    return true;
+  }
+
+  return nameTokens.some((token) =>
+    textUserContents.some((content) => content.includes(token))
+  );
+}
+
 export class CalendarService {
   private readonly stateSecret: string;
   private readonly adminFrontendUrl: string;
@@ -540,9 +582,30 @@ export class CalendarService {
       attendeeName: string;
       attendeeEmail: string;
       topic?: string;
+      sessionMessages?: Array<{
+        role: string;
+        content: string;
+        inputType?: string;
+      }>;
     },
     now: Date = new Date()
   ) {
+    if (
+      input.sessionMessages !== undefined &&
+      !hasTextConfirmationForAttendee(
+        input.sessionMessages,
+        input.attendeeName,
+        input.attendeeEmail
+      )
+    ) {
+      return {
+        scheduled: false,
+        error: "TEXT_CONFIRMATION_REQUIRED" as const,
+        message:
+          "Por segurança, solicite que o cliente digite por escrito o nome completo e o e-mail antes de confirmar o agendamento."
+      };
+    }
+
     const record = await this.calendarRepository.findByTenantId(tenantId);
     if (!record || record.status !== "connected") {
       return {

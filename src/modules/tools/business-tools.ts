@@ -94,12 +94,17 @@ export function registerBusinessTools(
       topic: z.string().trim().min(2).optional()
     }),
     async execute(args, context) {
+      const sessionMessages = await deps.conversationService.getMessages(
+        context.tenantId,
+        context.conversationId
+      );
       return deps.calendarService.scheduleMeetMeeting(context.tenantId, {
         date: args.date,
         time: args.time,
         attendeeName: args.attendeeName,
         attendeeEmail: args.attendeeEmail,
-        ...(args.topic !== undefined ? { topic: args.topic } : {})
+        ...(args.topic !== undefined ? { topic: args.topic } : {}),
+        sessionMessages
       });
     }
   });

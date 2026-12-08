@@ -9,6 +9,7 @@ import type {
   CreateTenantInput,
   Tenant,
   TenantRepository,
+  TenantWhatsAppConfig,
   UpdateTenantInput
 } from "./tenant.types.js";
 
@@ -20,6 +21,7 @@ function toDomainTenant(record: PrismaTenant): Tenant {
     status: record.status,
     allowedOrigins: record.allowedOrigins,
     scheduleConfig: (record.scheduleConfig as TenantScheduleConfig | null) ?? null,
+    whatsappConfig: (record.whatsappConfig as TenantWhatsAppConfig | null) ?? null,
     createdAt: record.createdAt
   };
 }
@@ -42,6 +44,14 @@ export class PrismaTenantRepository implements TenantRepository {
                   input.scheduleConfig === null
                     ? Prisma.JsonNull
                     : (input.scheduleConfig as unknown as Prisma.InputJsonValue)
+              }
+            : {}),
+          ...(input.whatsappConfig !== undefined
+            ? {
+                whatsappConfig:
+                  input.whatsappConfig === null
+                    ? Prisma.JsonNull
+                    : (input.whatsappConfig as unknown as Prisma.InputJsonValue)
               }
             : {})
         }
@@ -106,6 +116,14 @@ export class PrismaTenantRepository implements TenantRepository {
                   input.scheduleConfig === null
                     ? Prisma.JsonNull
                     : (input.scheduleConfig as unknown as Prisma.InputJsonValue)
+              }
+            : {}),
+          ...(input.whatsappConfig !== undefined
+            ? {
+                whatsappConfig:
+                  input.whatsappConfig === null
+                    ? Prisma.JsonNull
+                    : (input.whatsappConfig as unknown as Prisma.InputJsonValue)
               }
             : {})
         }
