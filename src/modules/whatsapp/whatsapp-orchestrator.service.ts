@@ -15,6 +15,28 @@ import {
 const AUDIO_FAILURE_FALLBACK_MESSAGE =
   "Não consegui entender ou processar o seu áudio. Por favor, escreva sua mensagem por texto ou envie um áudio mais curto.";
 
+const DEFAULT_BUBBLE_DELAY_MS = 700;
+const MAX_WHATSAPP_BUBBLES = 3;
+
+export function splitMessageBubbles(
+  text: string,
+  maxBubbles = MAX_WHATSAPP_BUBBLES
+): string[] {
+  const blocks = text
+    .split(/\n\s*\n+/)
+    .map((block) => block.trim())
+    .filter((block) => block.length > 0);
+
+  if (blocks.length <= maxBubbles) {
+    return blocks;
+  }
+
+  return [
+    ...blocks.slice(0, maxBubbles - 1),
+    blocks.slice(maxBubbles - 1).join("\n\n")
+  ];
+}
+
 interface DebounceBucket {
   timer: ReturnType<typeof setTimeout>;
   texts: string[];
@@ -29,6 +51,7 @@ export interface WhatsAppOrchestratorOptions {
   metaProvider?: WhatsAppProviderAdapter;
   evolutionProvider?: WhatsAppProviderAdapter;
   now?: () => Date;
+  bubbleDelayMs?: number;
   logger?: {
     debug: (obj: Record<string, unknown>, msg?: string) => void;
   };
@@ -38,6 +61,7 @@ export class WhatsAppOrchestratorService {
   private readonly metaProvider: WhatsAppProviderAdapter;
   private readonly evolutionProvider: WhatsAppProviderAdapter;
   private readonly nowFn: () => Date;
+  private readonly bubbleDelayMs: number;
   private readonly logger: WhatsAppOrchestratorOptions["logger"];
   private readonly inFlightMessageIds = new Set<string>();
   private readonly debounceBuckets = new Map<string, DebounceBucket>();
@@ -53,6 +77,7 @@ export class WhatsAppOrchestratorService {
     this.metaProvider = options.metaProvider ?? new MetaCloudProvider();
     this.evolutionProvider = options.evolutionProvider ?? new EvolutionApiProvider();
     this.nowFn = options.now ?? (() => new Date());
+    this.bubbleDelayMs = options.bubbleDelayMs ?? DEFAULT_BUBBLE_DELAY_MS;
     this.logger = options.logger;
   }
 
@@ -332,11 +357,17 @@ export class WhatsAppOrchestratorService {
     });
 
     if (result.assistantMessage?.content) {
-      await bucket.provider.sendTextMessage(
-        bucket.senderPhone,
-        result.assistantMessage.content,
-        bucket.config
-      );
+      const bubbles = splitMessageBubbles(result.assistantMessage.content);
+      for (let i = 0; i < bubbles.length; i += 1) {
+        if (i > 0 && this.bubbleDelayMs > 0) {
+          await new Promise<void>((resolve) => setTimeout(resolve, this.bubbleDelayMs));
+        }
+        await bucket.provider.sendTextMessage(
+          bucket.senderPhone,
+          bubbles[i]!,
+          bucket.config
+        );
+      }
     }
   }
 

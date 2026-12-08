@@ -51,6 +51,9 @@ export interface RunAgentTurnResult {
 const PLAIN_TEXT_STYLE_DIRECTIVE =
   "Formato obrigatório: responda sempre em texto simples adequado para chat e WhatsApp, sem usar asteriscos (** ou *), hashtags (#) ou travessões (—).";
 
+const CONVERSATIONAL_PACING_DIRECTIVE =
+  'Ritmo conversacional obrigatório: responda de forma curta, natural e direta como um atendente real de WhatsApp, evitando introduções longas ou floreios como "terei muito prazer em ajudar" ou "por gentileza, informe-me". Limite cada resposta a no máximo 1 a 3 frases curtas. Nunca envie listas numeradas com várias perguntas de uma vez (como "1..., 2..., 3..."). Durante a triagem, faça apenas uma pergunta por turno e aguarde a resposta do cliente antes de fazer a próxima. Quando precisar enviar duas ideias curtas seguidas (como validar o que o cliente disse e fazer a próxima pergunta), separe-as com uma linha em branco (\\n\\n) para que sejam exibidas em balões separados.';
+
 const SCHEDULING_GUARD_DIRECTIVE =
   "Regra crítica de agendamento: é estritamente proibido inventar, supor ou fabricar links do Google Meet (meet.google.com), horários disponíveis ou confirmações de agendamento. Nunca confirme uma reunião nem forneça um link do Google Meet sem antes chamar a ferramenta schedule_meet_meeting e receber dela um retorno explícito com scheduled: true e o hangoutLink real retornado pela API do Google. Antes de acionar schedule_meet_meeting, colete um breve resumo da demanda/triagem conforme as regras do tenant e envie esse resumo no campo obrigatório triageSummary. Nunca insista em horários bloqueados por fim de semana, feriado, data bloqueada ou fora do expediente; quando a ferramenta retornar available: false, scheduled: false, OUTSIDE_BUSINESS_HOURS ou suggestedNextBusinessDay, explique o motivo ao visitante e proponha alternativas a partir do suggestedNextBusinessDay retornado pela ferramenta. Aceite áudios normalmente para tirar dúvidas e escolher datas e horários, mas sempre peça educadamente que o cliente digite por escrito o nome completo e o e-mail antes de finalizar o agendamento (se a ferramenta retornar TEXT_CONFIRMATION_REQUIRED, peça que o cliente envie esses dados por escrito). Se a ferramenta retornar connected: false ou error, informe claramente que não foi possível concluir o agendamento automático e não invente nenhum link.";
 
@@ -157,6 +160,7 @@ export class AgentEngineService {
     const effectiveInstructions = [
       baseInstructions,
       ...(hasSchedulingTools ? [SCHEDULING_GUARD_DIRECTIVE] : []),
+      CONVERSATIONAL_PACING_DIRECTIVE,
       PLAIN_TEXT_STYLE_DIRECTIVE
     ].join("\n\n");
 

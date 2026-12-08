@@ -552,4 +552,77 @@ describe("WhatsAppOrchestratorService", () => {
     expect(conversations).toHaveLength(0);
     orchestratorWithLogger.clearPendingTimers();
   });
+
+  it("splits assistant reply by blank lines into sequential bubbles (capped at 3) with delay", async () => {
+    vi.useFakeTimers();
+    const ctx = createTestContext({
+      aiReply:
+        "Entendi perfeitamente!\n\n\n\nQual é o seu nome completo?\n\nE qual o melhor horário para falarmos?\n\nFico no aguardo."
+    });
+
+    const tenant = await ctx.tenantService.createTenant({
+      name: "Clínica Progressiva",
+      slug: "clinica-progressiva",
+      whatsappConfig: {
+        provider: "META_CLOUD",
+        debounceMs: 500,
+        metaPhoneNumberId: "12345",
+        metaAccessToken: "token",
+        metaVerifyToken: "verify"
+      }
+    });
+    await ctx.agentService.createAgent({
+      tenantId: tenant.id,
+      name: "Atendente",
+      instructions: "Ajude o cliente",
+      model: "gemini-2.5-flash"
+    });
+
+    await ctx.orchestrator.handleInboundWebhook(
+      "META_CLOUD",
+      "clinica-progressiva",
+      {
+        messages: [
+          {
+            externalMessageId: "msg-bubbles-1",
+            senderPhone: "5511999998888",
+            fromMe: false,
+            inputType: "text",
+            text: "Oi, quero agendar",
+            timestamp: 1000
+          }
+        ]
+      },
+      {}
+    );
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(ctx.sendTextMessageMock).toHaveBeenCalledTimes(1);
+    expect(ctx.sendTextMessageMock).toHaveBeenNthCalledWith(
+      1,
+      "5511999998888",
+      "Entendi perfeitamente!",
+      expect.objectContaining({ provider: "META_CLOUD" })
+    );
+
+    await vi.advanceTimersByTimeAsync(700);
+    expect(ctx.sendTextMessageMock).toHaveBeenCalledTimes(2);
+    expect(ctx.sendTextMessageMock).toHaveBeenNthCalledWith(
+      2,
+      "5511999998888",
+      "Qual é o seu nome completo?",
+      expect.objectContaining({ provider: "META_CLOUD" })
+    );
+
+    await vi.advanceTimersByTimeAsync(700);
+    expect(ctx.sendTextMessageMock).toHaveBeenCalledTimes(3);
+    expect(ctx.sendTextMessageMock).toHaveBeenNthCalledWith(
+      3,
+      "5511999998888",
+      "E qual o melhor horário para falarmos?\n\nFico no aguardo.",
+      expect.objectContaining({ provider: "META_CLOUD" })
+    );
+
+    ctx.orchestrator.clearPendingTimers();
+  });
 });
