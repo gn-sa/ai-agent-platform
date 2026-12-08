@@ -471,10 +471,11 @@ export class CalendarService {
         scheduleConfig.timezone
       );
 
+      const calendarId = record.calendarId?.trim() || "primary";
       const [busyIntervals, events] = await Promise.all([
         this.googleClient.getFreeBusy({
           accessToken,
-          calendarId: record.calendarId,
+          calendarId,
           timeMin: dayStartUtc.toISOString(),
           timeMax: dayEndUtc.toISOString(),
           timeZone: scheduleConfig.timezone
@@ -482,7 +483,7 @@ export class CalendarService {
         this.googleClient.listEvents
           ? this.googleClient.listEvents({
               accessToken,
-              calendarId: record.calendarId,
+              calendarId,
               timeMin: dayStartUtc.toISOString(),
               timeMax: dayEndUtc.toISOString(),
               timeZone: scheduleConfig.timezone
@@ -669,7 +670,7 @@ export class CalendarService {
 
       const created = await this.googleClient.createMeetEvent({
         accessToken,
-        calendarId: record.calendarId,
+        calendarId: record.calendarId?.trim() || "primary",
         startIso: startUtc.toISOString(),
         endIso: endUtc.toISOString(),
         timeZone: scheduleConfig.timezone,

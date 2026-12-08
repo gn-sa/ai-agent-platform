@@ -342,16 +342,20 @@ export function TenantCalendarManager({
         <div className="admin-form-row">
           <div className="admin-field">
             <label htmlFor="calendar-id" className="admin-label">
-              ID da Agenda
+              ID da Google Agenda
             </label>
             <input
               id="calendar-id"
               type="text"
               className="admin-input"
+              placeholder="primary"
               value={calendarId}
               onChange={(event) => setCalendarId(event.target.value)}
               disabled={isSaving}
             />
+            <p className="admin-field-hint">
+              Opcional: deixe <code>primary</code> para usar a agenda principal ou informe o ID de uma agenda secundária da mesma conta Google conectada (ex.: <code>...@group.calendar.google.com</code>).
+            </p>
           </div>
 
           <div className="admin-field">
