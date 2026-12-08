@@ -91,19 +91,34 @@ export function registerBusinessTools(
       time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM format"),
       attendeeName: z.string().trim().min(2),
       attendeeEmail: z.string().trim().email(),
+      triageSummary: z
+        .string()
+        .trim()
+        .min(15, "Informe um resumo objetivo da triagem com pelo menos 15 caracteres.")
+        .describe(
+          "Resumo objetivo do caso/demanda coletado na triagem antes de agendar (ex.: área, tempo de posse, localização do imóvel, documentos informados ou motivo do atendimento)."
+        ),
       topic: z.string().trim().min(2).optional()
     }),
     async execute(args, context) {
-      const sessionMessages = await deps.conversationService.getMessages(
-        context.tenantId,
-        context.conversationId
-      );
+      const [sessionMessages, conversation] = await Promise.all([
+        deps.conversationService.getMessages(context.tenantId, context.conversationId),
+        deps.conversationService
+          .getConversationById(context.tenantId, context.conversationId)
+          .catch(() => null)
+      ]);
+      const channel = conversation?.channel ?? context.channel;
+      const contactPhoneOrId = conversation?.externalContactId ?? undefined;
+
       return deps.calendarService.scheduleMeetMeeting(context.tenantId, {
         date: args.date,
         time: args.time,
         attendeeName: args.attendeeName,
         attendeeEmail: args.attendeeEmail,
+        triageSummary: args.triageSummary,
         ...(args.topic !== undefined ? { topic: args.topic } : {}),
+        ...(channel ? { channel } : {}),
+        ...(contactPhoneOrId ? { contactPhoneOrId } : {}),
         sessionMessages
       });
     }

@@ -174,7 +174,7 @@ export function TenantChannelsManager({
     }
   }
 
-  const channelsOrder: AdminChannelType[] = ["whatsapp", "instagram", "telegram"];
+  const channelsOrder: AdminChannelType[] = ["instagram", "telegram"];
 
   return (
     <section className="admin-card" aria-labelledby="channels-config-title">
@@ -184,7 +184,7 @@ export function TenantChannelsManager({
             Canais de Atendimento (Webhooks)
           </h2>
           <p className="admin-card-subtitle">
-            Conecte WhatsApp, Instagram e Telegram ao agente deste tenant.
+            Conecte Instagram e Telegram ao agente deste tenant.
           </p>
         </div>
       </div>

@@ -334,6 +334,7 @@ describe("Stage 24 — Business Tools, Human Handoff, Leads & Google Calendar", 
         time: "09:30",
         attendeeName: "João Pedro",
         attendeeEmail: "joao@example.com",
+        triageSummary: "Interesse em demonstração do plano empresarial para clínica com 5 unidades.",
         topic: "Demonstração"
       },
       context: {
@@ -348,6 +349,13 @@ describe("Stage 24 — Business Tools, Human Handoff, Leads & Google Calendar", 
       eventId: "evt-123",
       hangoutLink: "https://meet.google.com/abc-defg-hij"
     });
+    expect(setup.mockGoogleClient.createMeetEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: expect.stringContaining(
+          "Interesse em demonstração do plano empresarial para clínica com 5 unidades."
+        )
+      })
+    );
   });
 
   it("should expose resume-ai, calendar, and leads admin endpoints with token masking", async () => {
@@ -424,7 +432,8 @@ describe("Stage 24 — Business Tools, Human Handoff, Leads & Google Calendar", 
         date: "2026-12-10",
         time: "10:00",
         attendeeName: "João",
-        attendeeEmail: "joao@example.com"
+        attendeeEmail: "joao@example.com",
+        triageSummary: "Dúvida sobre usucapião de imóvel urbano residencial com 12 anos de posse."
       },
       context: {
         tenantId: tenant.id,

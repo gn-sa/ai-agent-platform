@@ -51,6 +51,28 @@ describe("CalendarService — deterministic text confirmation guard", () => {
     return { tenant, calendarService, createMeetEventMock };
   }
 
+  it("blocks scheduling with TRIAGE_SUMMARY_REQUIRED when triageSummary is missing or blank", async () => {
+    const { tenant, calendarService, createMeetEventMock } = await setupCalendar();
+
+    const result = await calendarService.scheduleMeetMeeting(
+      tenant.id,
+      {
+        date: "2026-12-10",
+        time: "10:00",
+        attendeeName: "João Silva",
+        attendeeEmail: "joao@example.com",
+        triageSummary: "   "
+      },
+      new Date("2026-12-08T12:00:00Z")
+    );
+
+    expect(result).toMatchObject({
+      scheduled: false,
+      error: "TRIAGE_SUMMARY_REQUIRED"
+    });
+    expect(createMeetEventMock).not.toHaveBeenCalled();
+  });
+
   it("blocks scheduling when name and email were provided only via audio", async () => {
     const { tenant, calendarService, createMeetEventMock } = await setupCalendar();
 
@@ -61,6 +83,7 @@ describe("CalendarService — deterministic text confirmation guard", () => {
         time: "10:00",
         attendeeName: "João Silva",
         attendeeEmail: "joao@example.com",
+        triageSummary: "Consulta inicial sobre contrato de locação comercial.",
         sessionMessages: [
           {
             role: "user",
@@ -91,6 +114,7 @@ describe("CalendarService — deterministic text confirmation guard", () => {
         time: "10:00",
         attendeeName: "Maria Oliveira",
         attendeeEmail: "maria@example.com",
+        triageSummary: "Consulta sobre regularização de imóvel herdado.",
         sessionMessages: [
           {
             role: "user",
@@ -122,6 +146,9 @@ describe("CalendarService — deterministic text confirmation guard", () => {
         time: "10:00",
         attendeeName: "João Silva",
         attendeeEmail: "Joao@Example.com",
+        triageSummary: "Caso trabalhista referente a horas extras não pagas em 2025.",
+        channel: "whatsapp",
+        contactPhoneOrId: "5511999998888",
         sessionMessages: [
           {
             role: "user",
@@ -144,5 +171,17 @@ describe("CalendarService — deterministic text confirmation guard", () => {
       hangoutLink: "https://meet.google.com/abc-defg-hij"
     });
     expect(createMeetEventMock).toHaveBeenCalledTimes(1);
+    expect(createMeetEventMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: expect.stringContaining(
+          "Caso trabalhista referente a horas extras não pagas em 2025."
+        )
+      })
+    );
+    expect(createMeetEventMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: expect.stringContaining("5511999998888")
+      })
+    );
   });
 });

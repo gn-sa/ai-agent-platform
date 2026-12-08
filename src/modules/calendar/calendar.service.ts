@@ -581,7 +581,10 @@ export class CalendarService {
       time: string;
       attendeeName: string;
       attendeeEmail: string;
+      triageSummary?: string;
       topic?: string;
+      channel?: string;
+      contactPhoneOrId?: string;
       sessionMessages?: Array<{
         role: string;
         content: string;
@@ -590,6 +593,16 @@ export class CalendarService {
     },
     now: Date = new Date()
   ) {
+    const triageSummary = input.triageSummary?.trim() ?? "";
+    if (triageSummary.length === 0) {
+      return {
+        scheduled: false,
+        error: "TRIAGE_SUMMARY_REQUIRED" as const,
+        message:
+          "Antes de agendar a reunião, colete e informe um resumo objetivo da demanda do cliente no campo triageSummary."
+      };
+    }
+
     if (
       input.sessionMessages !== undefined &&
       !hasTextConfirmationForAttendee(
@@ -645,6 +658,15 @@ export class CalendarService {
     try {
       const accessToken = await this.ensureValidAccessToken(record);
 
+      const descriptionLines = [
+        `Cliente: ${input.attendeeName} (${input.attendeeEmail})`,
+        ...(input.contactPhoneOrId ? [`Telefone/Contato: ${input.contactPhoneOrId}`] : []),
+        ...(input.channel ? [`Canal: ${input.channel}`] : []),
+        "",
+        "Resumo da triagem:",
+        triageSummary
+      ];
+
       const created = await this.googleClient.createMeetEvent({
         accessToken,
         calendarId: record.calendarId,
@@ -652,7 +674,7 @@ export class CalendarService {
         endIso: endUtc.toISOString(),
         timeZone: scheduleConfig.timezone,
         summary: input.topic ? `${input.topic} — ${input.attendeeName}` : `Reunião — ${input.attendeeName}`,
-        description: `Agendado via atendimento virtual para ${input.attendeeName} (${input.attendeeEmail}).`,
+        description: descriptionLines.join("\n"),
         attendeeEmail: input.attendeeEmail,
         attendeeName: input.attendeeName
       });

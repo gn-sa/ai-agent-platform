@@ -1,0 +1,3 @@
+## Regra de Refatoração e Não-Duplicação
+- Antes de criar qualquer componente de UI, rota HTTP, serviço, hook ou tipo, pesquise no repositório se já existe uma implementação anterior com a mesma finalidade (mesmo que incompleta ou legada).
+- Caso exista, remova ou substitua a implementação antiga por completo (incluindo imports, rotas e referências não utilizadas) em vez de manter duas versões coexistindo.

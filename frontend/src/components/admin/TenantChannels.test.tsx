@@ -35,7 +35,7 @@ describe("TenantChannelsManager", () => {
     vi.unstubAllGlobals();
   });
 
-  it("should render webhook URLs for all 3 channels and save channel configuration", async () => {
+  it("should render webhook URLs for Instagram and Telegram (excluding WhatsApp) and save channel configuration", async () => {
     const savedTelegram: AdminChannelConnection = {
       id: "ch-tg-1",
       tenantId,
@@ -61,8 +61,8 @@ describe("TenantChannelsManager", () => {
     );
 
     expect(
-      screen.getByText("http://localhost:3000/api/webhooks/whatsapp/clinica-sorriso")
-    ).toBeInTheDocument();
+      screen.queryByText("http://localhost:3000/api/webhooks/whatsapp/clinica-sorriso")
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText("http://localhost:3000/api/webhooks/instagram/clinica-sorriso")
     ).toBeInTheDocument();
@@ -78,7 +78,7 @@ describe("TenantChannelsManager", () => {
     });
 
     const statusSelects = screen.getAllByLabelText("Status");
-    fireEvent.change(statusSelects[2], { target: { value: "active" } });
+    fireEvent.change(statusSelects[1], { target: { value: "active" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Salvar Telegram" }));
 

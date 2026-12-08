@@ -247,7 +247,8 @@ describe("CalendarService — dupla trava e eventos de dia inteiro", () => {
         date: "2026-12-25",
         time: "10:00",
         attendeeName: "Maria",
-        attendeeEmail: "maria@example.com"
+        attendeeEmail: "maria@example.com",
+        triageSummary: "Atendimento inicial sobre revisão contratual."
       },
       new Date("2026-12-20T12:00:00.000Z")
     );
