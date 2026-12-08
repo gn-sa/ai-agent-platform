@@ -108,6 +108,19 @@ export function TenantWhatsAppManager({
     setSuccessMessage(null);
 
     try {
+      const includeSecretIfUpdated = (value: string): string | undefined => {
+        const trimmed = value.trim();
+        if (!trimmed || trimmed.startsWith("••••") || trimmed.startsWith("****")) {
+          return undefined;
+        }
+        return trimmed;
+      };
+
+      const nextMetaAccessToken = includeSecretIfUpdated(metaAccessToken);
+      const nextMetaVerifyToken = includeSecretIfUpdated(metaVerifyToken);
+      const nextMetaAppSecret = includeSecretIfUpdated(metaAppSecret);
+      const nextEvolutionApiKey = includeSecretIfUpdated(evolutionApiKey);
+
       const saved = await updateTenantWhatsAppConfig(tenantId, {
         provider,
         debounceMs,
@@ -117,15 +130,15 @@ export function TenantWhatsAppManager({
         ...(provider === "META_CLOUD"
           ? {
               metaPhoneNumberId: metaPhoneNumberId.trim(),
-              metaAccessToken: metaAccessToken.trim(),
-              metaVerifyToken: metaVerifyToken.trim(),
-              metaAppSecret: metaAppSecret.trim()
+              ...(nextMetaAccessToken ? { metaAccessToken: nextMetaAccessToken } : {}),
+              ...(nextMetaVerifyToken ? { metaVerifyToken: nextMetaVerifyToken } : {}),
+              ...(nextMetaAppSecret ? { metaAppSecret: nextMetaAppSecret } : {})
             }
           : {}),
         ...(provider === "EVOLUTION"
           ? {
               evolutionBaseUrl: evolutionBaseUrl.trim(),
-              evolutionApiKey: evolutionApiKey.trim(),
+              ...(nextEvolutionApiKey ? { evolutionApiKey: nextEvolutionApiKey } : {}),
               evolutionInstanceName: evolutionInstanceName.trim()
             }
           : {})

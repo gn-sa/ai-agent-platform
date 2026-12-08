@@ -6,8 +6,7 @@ import { AdminApiError, upsertTenantChannel } from "@/services/admin-api";
 import type {
   AdminChannelConnection,
   AdminChannelProvider,
-  AdminChannelStatus,
-  AdminChannelType
+  AdminChannelStatus
 } from "@/types/admin";
 
 interface TenantChannelsManagerProps {
@@ -15,6 +14,8 @@ interface TenantChannelsManagerProps {
   tenantSlug: string;
   initialChannels: AdminChannelConnection[];
 }
+
+type SupportedChannelType = "instagram" | "telegram";
 
 interface ChannelFormState {
   provider: AdminChannelProvider;
@@ -34,10 +35,8 @@ function getApiBaseUrl(): string {
   return raw.replace(/\/+$/, "");
 }
 
-function defaultProviderForChannel(channel: AdminChannelType): AdminChannelProvider {
+function defaultProviderForChannel(channel: SupportedChannelType): AdminChannelProvider {
   switch (channel) {
-    case "whatsapp":
-      return "meta";
     case "instagram":
       return "meta";
     case "telegram":
@@ -46,7 +45,7 @@ function defaultProviderForChannel(channel: AdminChannelType): AdminChannelProvi
 }
 
 function buildInitialState(
-  channel: AdminChannelType,
+  channel: SupportedChannelType,
   initialChannels: AdminChannelConnection[]
 ): ChannelFormState {
   const existing = initialChannels.find((c) => c.channel === channel);
@@ -64,8 +63,7 @@ function buildInitialState(
   };
 }
 
-const CHANNEL_LABELS: Record<AdminChannelType, string> = {
-  whatsapp: "WhatsApp",
+const CHANNEL_LABELS: Record<SupportedChannelType, string> = {
   instagram: "Instagram",
   telegram: "Telegram"
 };
@@ -76,17 +74,16 @@ export function TenantChannelsManager({
   initialChannels
 }: TenantChannelsManagerProps) {
   const router = useRouter();
-  const [forms, setForms] = useState<Record<AdminChannelType, ChannelFormState>>({
-    whatsapp: buildInitialState("whatsapp", initialChannels),
+  const [forms, setForms] = useState<Record<SupportedChannelType, ChannelFormState>>({
     instagram: buildInitialState("instagram", initialChannels),
     telegram: buildInitialState("telegram", initialChannels)
   });
-  const [copiedChannel, setCopiedChannel] = useState<AdminChannelType | null>(null);
+  const [copiedChannel, setCopiedChannel] = useState<SupportedChannelType | null>(null);
 
   const apiBaseUrl = getApiBaseUrl();
 
   function updateField<K extends keyof ChannelFormState>(
-    channel: AdminChannelType,
+    channel: SupportedChannelType,
     field: K,
     value: ChannelFormState[K]
   ) {
@@ -99,7 +96,7 @@ export function TenantChannelsManager({
     }));
   }
 
-  async function handleCopyWebhook(channel: AdminChannelType, url: string) {
+  async function handleCopyWebhook(channel: SupportedChannelType, url: string) {
     try {
       if (navigator?.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
@@ -113,7 +110,7 @@ export function TenantChannelsManager({
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
-    channel: AdminChannelType
+    channel: SupportedChannelType
   ) {
     event.preventDefault();
     const state = forms[channel];
@@ -174,7 +171,7 @@ export function TenantChannelsManager({
     }
   }
 
-  const channelsOrder: AdminChannelType[] = ["instagram", "telegram"];
+  const channelsOrder: SupportedChannelType[] = ["instagram", "telegram"];
 
   return (
     <section className="admin-card" aria-labelledby="channels-config-title">
@@ -229,30 +226,6 @@ export function TenantChannelsManager({
               </div>
 
               <div className="admin-form-row">
-                {channel === "whatsapp" ? (
-                  <div className="admin-field">
-                    <label htmlFor={`${channel}-provider`} className="admin-label">
-                      Provedor
-                    </label>
-                    <select
-                      id={`${channel}-provider`}
-                      className="admin-select"
-                      value={state.provider}
-                      onChange={(event) =>
-                        updateField(
-                          channel,
-                          "provider",
-                          event.target.value as AdminChannelProvider
-                        )
-                      }
-                      disabled={state.isSaving}
-                    >
-                      <option value="meta">Meta Cloud API</option>
-                      <option value="evolution">Evolution API</option>
-                    </select>
-                  </div>
-                ) : null}
-
                 <div className="admin-field">
                   <label htmlFor={`${channel}-status`} className="admin-label">
                     Status
@@ -279,11 +252,7 @@ export function TenantChannelsManager({
               {channel !== "telegram" ? (
                 <div className="admin-field">
                   <label htmlFor={`${channel}-account-id`} className="admin-label">
-                    {channel === "whatsapp" && state.provider === "evolution"
-                      ? "Nome da Instância (Evolution)"
-                      : channel === "whatsapp"
-                        ? "Phone Number ID (Meta)"
-                        : "Instagram Account ID"}
+                    Instagram Account ID
                   </label>
                   <input
                     id={`${channel}-account-id`}
@@ -292,25 +261,6 @@ export function TenantChannelsManager({
                     value={state.externalAccountId}
                     onChange={(event) =>
                       updateField(channel, "externalAccountId", event.target.value)
-                    }
-                    disabled={state.isSaving}
-                  />
-                </div>
-              ) : null}
-
-              {channel === "whatsapp" && state.provider === "evolution" ? (
-                <div className="admin-field">
-                  <label htmlFor={`${channel}-api-base-url`} className="admin-label">
-                    URL Base da Evolution API
-                  </label>
-                  <input
-                    id={`${channel}-api-base-url`}
-                    type="url"
-                    className="admin-input"
-                    placeholder="https://api.seudominio.com"
-                    value={state.apiBaseUrl}
-                    onChange={(event) =>
-                      updateField(channel, "apiBaseUrl", event.target.value)
                     }
                     disabled={state.isSaving}
                   />
@@ -340,9 +290,7 @@ export function TenantChannelsManager({
                   <label htmlFor={`${channel}-access-token`} className="admin-label">
                     {channel === "telegram"
                       ? "Bot Token"
-                      : channel === "whatsapp" && state.provider === "evolution"
-                        ? "API Key (Evolution)"
-                        : "Access Token (Bearer)"}
+                      : "Access Token (Bearer)"}
                   </label>
                   {state.hasAccessToken ? (
                     <span className="admin-status-badge admin-status-active">

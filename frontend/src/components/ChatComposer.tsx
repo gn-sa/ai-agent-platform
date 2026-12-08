@@ -1,14 +1,24 @@
 "use client";
 
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 interface ChatComposerProps {
   disabled: boolean;
+  prefillMessage?: string | undefined;
   onSend: (message: string) => Promise<boolean>;
 }
 
-export function ChatComposer({ disabled, onSend }: ChatComposerProps) {
-  const [text, setText] = useState("");
+export function ChatComposer({ disabled, prefillMessage, onSend }: ChatComposerProps) {
+  const [text, setText] = useState(() => prefillMessage ?? "");
+  const lastAppliedPrefillRef = useRef<string | undefined>(prefillMessage);
+
+  useEffect(() => {
+    if (!prefillMessage || prefillMessage === lastAppliedPrefillRef.current) {
+      return;
+    }
+    lastAppliedPrefillRef.current = prefillMessage;
+    setText(prefillMessage);
+  }, [prefillMessage]);
 
   async function submitMessage() {
     const trimmed = text.trim();

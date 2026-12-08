@@ -11,11 +11,27 @@ import type {
   UpdateTenantInput
 } from "./tenant.types.js";
 
+function normalizeAllowedOrigins(origins?: string[]): string[] | undefined {
+  if (!origins) {
+    return undefined;
+  }
+
+  const normalized = origins
+    .map((entry) => entry.trim().replace(/\/+$/, "").toLowerCase())
+    .filter((entry) => entry.length > 0);
+
+  return Array.from(new Set(normalized));
+}
+
 export class TenantService {
   constructor(private readonly repository: TenantRepository) {}
 
   async createTenant(input: CreateTenantInput): Promise<Tenant> {
-    return this.repository.create(input);
+    const allowedOrigins = normalizeAllowedOrigins(input.allowedOrigins);
+    return this.repository.create({
+      ...input,
+      ...(allowedOrigins !== undefined ? { allowedOrigins } : {})
+    });
   }
 
   async listTenants(): Promise<Tenant[]> {
@@ -23,7 +39,11 @@ export class TenantService {
   }
 
   async updateTenant(tenantId: string, input: UpdateTenantInput): Promise<Tenant> {
-    const updated = await this.repository.update(tenantId, input);
+    const allowedOrigins = normalizeAllowedOrigins(input.allowedOrigins);
+    const updated = await this.repository.update(tenantId, {
+      ...input,
+      ...(allowedOrigins !== undefined ? { allowedOrigins } : {})
+    });
     if (!updated) {
       throw new TenantNotFoundError(tenantId);
     }

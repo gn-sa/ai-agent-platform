@@ -71,7 +71,6 @@ export function TenantCalendarManager({
     String(initialSchedule?.minNoticeMinutes ?? 60)
   );
   const [isSaving, setIsSaving] = useState(false);
-  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isGeneratingLink, setIsGeneratingLink] = useState(false);
   const [generatedClientLink, setGeneratedClientLink] = useState<string | null>(null);
@@ -167,37 +166,6 @@ export function TenantCalendarManager({
     }
   }
 
-  async function handleSaveConfig(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setIsSaving(true);
-    setErrorMessage(null);
-    setSuccessMessage(null);
-
-    try {
-      const updated = await updateTenantCalendar(tenantId, {
-        calendarId: calendarId.trim() || "primary",
-        businessHoursStart,
-        businessHoursEnd,
-        slotDurationMinutes: Number(slotDurationMinutes) || 30,
-        timezone: timezone.trim() || "America/Sao_Paulo"
-      });
-      setCalendar(updated);
-      setSuccessMessage("Configurações da agenda salvas com sucesso.");
-    } catch (error) {
-      if (error instanceof AdminApiError && error.status === 401) {
-        router.push("/admin/login");
-        return;
-      }
-      setErrorMessage(
-        error instanceof AdminApiError
-          ? error.message
-          : "Não foi possível salvar as configurações da agenda."
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
   function handleToggleWorkingDay(day: number) {
     setWorkingDays((prev) =>
       prev.includes(day) ? prev.filter((item) => item !== day) : [...prev, day]
@@ -221,20 +189,33 @@ export function TenantCalendarManager({
     setCustomBlockedDates((prev) => prev.filter((item) => item !== dateToRemove));
   }
 
-  async function handleSaveScheduleRules(event: FormEvent<HTMLFormElement>) {
+  async function handleSaveAll(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (workingDays.length === 0) {
       setErrorMessage("Selecione pelo menos um dia de atendimento.");
+      setSuccessMessage(null);
       return;
     }
 
-    setIsSavingSchedule(true);
+    setIsSaving(true);
     setErrorMessage(null);
     setSuccessMessage(null);
 
+    const normalizedCalendarId = calendarId.trim() || "primary";
+    const normalizedTimezone = timezone.trim() || "America/Sao_Paulo";
+    const parsedSlotDuration = Number(slotDurationMinutes) || 30;
+
     try {
-      const saved = await updateTenantCalendarSchedule(tenantId, {
-        timezone: timezone.trim() || "America/Sao_Paulo",
+      const updatedCalendar = await updateTenantCalendar(tenantId, {
+        calendarId: normalizedCalendarId,
+        businessHoursStart,
+        businessHoursEnd,
+        slotDurationMinutes: parsedSlotDuration,
+        timezone: normalizedTimezone
+      });
+
+      const savedSchedule = await updateTenantCalendarSchedule(tenantId, {
+        timezone: normalizedTimezone,
         workingDays,
         startTime: businessHoursStart,
         endTime: businessHoursEnd,
@@ -245,9 +226,17 @@ export function TenantCalendarManager({
         customBlockedDates,
         minNoticeMinutes: Math.max(0, Number(minNoticeMinutes) || 0)
       });
-      setWorkingDays(saved.workingDays);
-      setCustomBlockedDates(saved.customBlockedDates);
-      setSuccessMessage("Regras de expediente, feriados e bloqueios salvas com sucesso.");
+
+      setCalendar(updatedCalendar);
+      setCalendarId(updatedCalendar.calendarId || normalizedCalendarId);
+      setBusinessHoursStart(updatedCalendar.businessHoursStart);
+      setBusinessHoursEnd(updatedCalendar.businessHoursEnd);
+      setSlotDurationMinutes(String(updatedCalendar.slotDurationMinutes));
+      setTimezone(savedSchedule.timezone);
+      setWorkingDays(savedSchedule.workingDays);
+      setCustomBlockedDates(savedSchedule.customBlockedDates);
+      setSuccessMessage("Configurações da agenda e regras de expediente salvas com sucesso.");
+      router.refresh();
     } catch (error) {
       if (error instanceof AdminApiError && error.status === 401) {
         router.push("/admin/login");
@@ -256,10 +245,10 @@ export function TenantCalendarManager({
       setErrorMessage(
         error instanceof AdminApiError
           ? error.message
-          : "Não foi possível salvar as regras de expediente."
+          : "Não foi possível salvar as configurações da agenda."
       );
     } finally {
-      setIsSavingSchedule(false);
+      setIsSaving(false);
     }
   }
 
@@ -338,7 +327,7 @@ export function TenantCalendarManager({
         </p>
       ) : null}
 
-      <form className="admin-form" onSubmit={handleSaveConfig} noValidate>
+      <form className="admin-form" onSubmit={handleSaveAll} noValidate>
         <div className="admin-form-row">
           <div className="admin-field">
             <label htmlFor="calendar-id" className="admin-label">
@@ -421,32 +410,8 @@ export function TenantCalendarManager({
           </div>
         </div>
 
-        {errorMessage ? (
-          <div className="admin-alert admin-alert-error" role="alert">
-            {errorMessage}
-          </div>
-        ) : null}
+        <hr style={{ margin: "1.25rem 0", borderColor: "var(--admin-border, #e2e8f0)" }} />
 
-        {successMessage ? (
-          <div className="admin-alert admin-alert-success" role="status">
-            {successMessage}
-          </div>
-        ) : null}
-
-        <div className="admin-form-actions">
-          <button
-            type="submit"
-            className="admin-button admin-button-secondary"
-            disabled={isSaving || isSavingSchedule}
-          >
-            {isSaving ? "Salvando..." : "Salvar horários da agenda"}
-          </button>
-        </div>
-      </form>
-
-      <hr style={{ margin: "1.5rem 0", borderColor: "var(--admin-border, #e2e8f0)" }} />
-
-      <form className="admin-form" onSubmit={handleSaveScheduleRules} noValidate>
         <h3 className="admin-card-title" style={{ fontSize: "1rem", marginBottom: "0.25rem" }}>
           Regras de Expediente, Feriados &amp; Bloqueios
         </h3>
@@ -466,7 +431,7 @@ export function TenantCalendarManager({
                   type="checkbox"
                   checked={workingDays.includes(option.value)}
                   onChange={() => handleToggleWorkingDay(option.value)}
-                  disabled={isSavingSchedule}
+                  disabled={isSaving}
                 />
                 <span>{option.label}</span>
               </label>
@@ -485,7 +450,7 @@ export function TenantCalendarManager({
               className="admin-input"
               value={lunchStart}
               onChange={(event) => setLunchStart(event.target.value)}
-              disabled={isSavingSchedule}
+              disabled={isSaving}
             />
           </div>
 
@@ -499,7 +464,7 @@ export function TenantCalendarManager({
               className="admin-input"
               value={lunchEnd}
               onChange={(event) => setLunchEnd(event.target.value)}
-              disabled={isSavingSchedule}
+              disabled={isSaving}
             />
           </div>
 
@@ -512,7 +477,7 @@ export function TenantCalendarManager({
               className="admin-select"
               value={holidayState}
               onChange={(event) => setHolidayState(event.target.value)}
-              disabled={isSavingSchedule}
+              disabled={isSaving}
             >
               <option value="">Apenas feriados nacionais</option>
               {BRAZIL_STATES.map((uf) => (
@@ -535,7 +500,7 @@ export function TenantCalendarManager({
               className="admin-input"
               value={minNoticeMinutes}
               onChange={(event) => setMinNoticeMinutes(event.target.value)}
-              disabled={isSavingSchedule}
+              disabled={isSaving}
             />
           </div>
         </div>
@@ -551,14 +516,14 @@ export function TenantCalendarManager({
               className="admin-input"
               value={newBlockedDate}
               onChange={(event) => setNewBlockedDate(event.target.value)}
-              disabled={isSavingSchedule}
+              disabled={isSaving}
               style={{ maxWidth: "200px" }}
             />
             <button
               type="button"
               className="admin-button admin-button-secondary"
               onClick={handleAddBlockedDate}
-              disabled={isSavingSchedule || !newBlockedDate}
+              disabled={isSaving || !newBlockedDate}
             >
               Adicionar data
             </button>
@@ -576,7 +541,7 @@ export function TenantCalendarManager({
                     type="button"
                     aria-label={`Remover ${blockedDate}`}
                     onClick={() => handleRemoveBlockedDate(blockedDate)}
-                    disabled={isSavingSchedule}
+                    disabled={isSaving}
                     style={{
                       background: "none",
                       border: "none",
@@ -593,13 +558,25 @@ export function TenantCalendarManager({
           ) : null}
         </div>
 
+        {errorMessage ? (
+          <div className="admin-alert admin-alert-error" role="alert">
+            {errorMessage}
+          </div>
+        ) : null}
+
+        {successMessage ? (
+          <div className="admin-alert admin-alert-success" role="status">
+            {successMessage}
+          </div>
+        ) : null}
+
         <div className="admin-form-actions">
           <button
             type="submit"
             className="admin-button admin-button-primary"
-            disabled={isSavingSchedule || isSaving}
+            disabled={isSaving}
           >
-            {isSavingSchedule ? "Salvando regras..." : "Salvar regras de expediente"}
+            {isSaving ? "Salvando..." : "Salvar configurações da agenda"}
           </button>
         </div>
       </form>

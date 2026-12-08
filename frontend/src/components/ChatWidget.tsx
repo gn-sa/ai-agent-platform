@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { ChatComposer } from "@/components/ChatComposer";
 import { ChatMessageList } from "@/components/ChatMessageList";
 import { useChat } from "@/hooks/useChat";
@@ -7,9 +8,37 @@ import { useChat } from "@/hooks/useChat";
 interface ChatWidgetProps {
   tenantSlug: string;
   isEmbedded?: boolean;
+  initialMessage?: string | undefined;
 }
 
-export function ChatWidget({ tenantSlug, isEmbedded = false }: ChatWidgetProps) {
+export function ChatWidget({
+  tenantSlug,
+  isEmbedded = false,
+  initialMessage
+}: ChatWidgetProps) {
+  const [prefillMessage, setPrefillMessage] = useState<string | undefined>(
+    initialMessage?.trim() || undefined
+  );
+
+  useEffect(() => {
+    function handleWindowMessage(event: MessageEvent) {
+      const data = event.data as { type?: unknown; message?: unknown } | null;
+      if (
+        data &&
+        typeof data === "object" &&
+        data.type === "DEMO_PREFILL_MESSAGE" &&
+        typeof data.message === "string"
+      ) {
+        const trimmed = data.message.trim();
+        if (trimmed) {
+          setPrefillMessage(trimmed);
+        }
+      }
+    }
+
+    window.addEventListener("message", handleWindowMessage);
+    return () => window.removeEventListener("message", handleWindowMessage);
+  }, []);
   const {
     messages,
     isLoadingHistory,
@@ -90,6 +119,7 @@ export function ChatWidget({ tenantSlug, isEmbedded = false }: ChatWidgetProps) 
 
         <ChatComposer
           disabled={isSending || isLoadingHistory}
+          prefillMessage={prefillMessage}
           onSend={sendMessage}
         />
       </section>

@@ -41,7 +41,10 @@ function maskSecret(value?: string): string | undefined {
 }
 
 function isMaskedValue(value?: string): boolean {
-  return Boolean(value && value.startsWith("••••"));
+  if (!value) {
+    return false;
+  }
+  return value.startsWith("••••") || value.startsWith("****");
 }
 
 export function maskWhatsAppConfig(config: TenantWhatsAppConfig): {
@@ -173,13 +176,7 @@ export function registerWhatsAppAdminRoutes(
     const existing = await tenantService.getWhatsAppConfig(params.tenantId);
 
     const resolveSecret = (incoming?: string, current?: string): string | undefined => {
-      if (incoming === undefined) {
-        return current;
-      }
-      if (incoming === "") {
-        return undefined;
-      }
-      if (isMaskedValue(incoming)) {
+      if (incoming === undefined || incoming === "" || isMaskedValue(incoming)) {
         return current;
       }
       return incoming;
