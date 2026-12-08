@@ -4,6 +4,7 @@ import { validateSchema } from "../../shared/http/validation.js";
 import type { TenantService } from "../tenants/tenant.service.js";
 import type { TenantWhatsAppConfig } from "../tenants/tenant.types.js";
 import type { WhatsAppOrchestratorService } from "./whatsapp-orchestrator.service.js";
+import { normalizeIgnoredPhone } from "./whatsapp.types.js";
 
 const tenantSlugParamsSchema = z.object({
   tenantSlug: z.string().trim().min(1)
@@ -17,6 +18,8 @@ const updateWhatsAppConfigBodySchema = z.object({
   provider: z.enum(["NONE", "META_CLOUD", "EVOLUTION"]),
   debounceMs: z.coerce.number().int().min(0).max(60000).optional(),
   humanTakeoverMinutes: z.coerce.number().int().min(1).max(1440).optional(),
+  ignoredPhones: z.array(z.string()).optional(),
+  ignoreGroups: z.boolean().optional(),
   metaPhoneNumberId: z.string().trim().optional(),
   metaAccessToken: z.string().trim().optional(),
   metaVerifyToken: z.string().trim().optional(),
@@ -45,6 +48,8 @@ export function maskWhatsAppConfig(config: TenantWhatsAppConfig): {
   provider: TenantWhatsAppConfig["provider"];
   debounceMs: number;
   humanTakeoverMinutes: number;
+  ignoredPhones: string[];
+  ignoreGroups: boolean;
   metaPhoneNumberId?: string;
   metaAccessToken?: string;
   metaVerifyToken?: string;
@@ -66,6 +71,8 @@ export function maskWhatsAppConfig(config: TenantWhatsAppConfig): {
     provider: config.provider,
     debounceMs: config.debounceMs ?? 4000,
     humanTakeoverMinutes: config.humanTakeoverMinutes ?? 45,
+    ignoredPhones: config.ignoredPhones ?? [],
+    ignoreGroups: config.ignoreGroups ?? true,
     ...(config.metaPhoneNumberId ? { metaPhoneNumberId: config.metaPhoneNumberId } : {}),
     ...(maskedAccessToken ? { metaAccessToken: maskedAccessToken } : {}),
     ...(maskedVerifyToken ? { metaVerifyToken: maskedVerifyToken } : {}),
@@ -183,11 +190,27 @@ export function registerWhatsAppAdminRoutes(
     const metaAppSecret = resolveSecret(body.metaAppSecret, existing.metaAppSecret);
     const evolutionApiKey = resolveSecret(body.evolutionApiKey, existing.evolutionApiKey);
 
+    const sanitizeIgnoredPhones = (phones?: string[]): string[] => {
+      if (!phones) {
+        return existing.ignoredPhones ?? [];
+      }
+      const unique = new Set<string>();
+      for (const raw of phones) {
+        const normalized = normalizeIgnoredPhone(raw);
+        if (normalized) {
+          unique.add(normalized);
+        }
+      }
+      return Array.from(unique);
+    };
+
     const nextConfig: TenantWhatsAppConfig = {
       provider: body.provider,
       debounceMs: body.debounceMs ?? existing.debounceMs ?? 4000,
       humanTakeoverMinutes:
         body.humanTakeoverMinutes ?? existing.humanTakeoverMinutes ?? 45,
+      ignoredPhones: sanitizeIgnoredPhones(body.ignoredPhones),
+      ignoreGroups: body.ignoreGroups ?? existing.ignoreGroups ?? true,
       ...(body.metaPhoneNumberId
         ? { metaPhoneNumberId: body.metaPhoneNumberId }
         : body.metaPhoneNumberId === undefined && existing.metaPhoneNumberId

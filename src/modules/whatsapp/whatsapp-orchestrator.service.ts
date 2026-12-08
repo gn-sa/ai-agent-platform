@@ -6,9 +6,10 @@ import type { Tenant, TenantWhatsAppConfig } from "../tenants/tenant.types.js";
 import { AudioTranscriptionService } from "./audio-transcription.service.js";
 import { EvolutionApiProvider } from "./providers/evolution-api.provider.js";
 import { MetaCloudProvider } from "./providers/meta-cloud.provider.js";
-import type {
-  NormalizedInboundMessage,
-  WhatsAppProviderAdapter
+import {
+  isPhoneIgnored,
+  type NormalizedInboundMessage,
+  type WhatsAppProviderAdapter
 } from "./whatsapp.types.js";
 
 const AUDIO_FAILURE_FALLBACK_MESSAGE =
@@ -28,12 +29,16 @@ export interface WhatsAppOrchestratorOptions {
   metaProvider?: WhatsAppProviderAdapter;
   evolutionProvider?: WhatsAppProviderAdapter;
   now?: () => Date;
+  logger?: {
+    debug: (obj: Record<string, unknown>, msg?: string) => void;
+  };
 }
 
 export class WhatsAppOrchestratorService {
   private readonly metaProvider: WhatsAppProviderAdapter;
   private readonly evolutionProvider: WhatsAppProviderAdapter;
   private readonly nowFn: () => Date;
+  private readonly logger: WhatsAppOrchestratorOptions["logger"];
   private readonly inFlightMessageIds = new Set<string>();
   private readonly debounceBuckets = new Map<string, DebounceBucket>();
 
@@ -48,6 +53,7 @@ export class WhatsAppOrchestratorService {
     this.metaProvider = options.metaProvider ?? new MetaCloudProvider();
     this.evolutionProvider = options.evolutionProvider ?? new EvolutionApiProvider();
     this.nowFn = options.now ?? (() => new Date());
+    this.logger = options.logger;
   }
 
   getProvider(type: "META_CLOUD" | "EVOLUTION"): WhatsAppProviderAdapter {
@@ -114,6 +120,34 @@ export class WhatsAppOrchestratorService {
     provider: WhatsAppProviderAdapter,
     msg: NormalizedInboundMessage
   ): Promise<void> {
+    const isGroupMessage =
+      Boolean(msg.isGroup) ||
+      Boolean(msg.remoteJid?.endsWith("@g.us")) ||
+      msg.senderPhone.includes("@g.us");
+    if (config.ignoreGroups !== false && isGroupMessage) {
+      this.logger?.debug(
+        {
+          tenantId: tenant.id,
+          externalMessageId: msg.externalMessageId,
+          remoteJid: msg.remoteJid
+        },
+        "Ignoring WhatsApp group message"
+      );
+      return;
+    }
+
+    if (isPhoneIgnored(msg.senderPhone, config.ignoredPhones)) {
+      this.logger?.debug(
+        {
+          tenantId: tenant.id,
+          externalMessageId: msg.externalMessageId,
+          senderPhone: msg.senderPhone
+        },
+        "Ignoring WhatsApp message from ignored phone"
+      );
+      return;
+    }
+
     const dedupKey = `${tenant.id}:${msg.externalMessageId}`;
     if (this.inFlightMessageIds.has(dedupKey)) {
       return;

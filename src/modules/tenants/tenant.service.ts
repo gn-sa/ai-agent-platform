@@ -61,6 +61,8 @@ export class TenantService {
       provider: existing?.provider ?? "NONE",
       debounceMs: existing?.debounceMs ?? 4000,
       humanTakeoverMinutes: existing?.humanTakeoverMinutes ?? 45,
+      ignoredPhones: existing?.ignoredPhones ?? [],
+      ignoreGroups: existing?.ignoreGroups ?? true,
       ...(existing?.metaPhoneNumberId ? { metaPhoneNumberId: existing.metaPhoneNumberId } : {}),
       ...(existing?.metaAccessToken ? { metaAccessToken: existing.metaAccessToken } : {}),
       ...(existing?.metaVerifyToken ? { metaVerifyToken: existing.metaVerifyToken } : {}),
@@ -80,7 +82,9 @@ export class TenantService {
     const normalized: TenantWhatsAppConfig = {
       ...config,
       debounceMs: config.debounceMs ?? 4000,
-      humanTakeoverMinutes: config.humanTakeoverMinutes ?? 45
+      humanTakeoverMinutes: config.humanTakeoverMinutes ?? 45,
+      ignoredPhones: config.ignoredPhones ?? [],
+      ignoreGroups: config.ignoreGroups ?? true
     };
     await this.updateTenant(tenantId, { whatsappConfig: normalized });
     return normalized;

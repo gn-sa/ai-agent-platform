@@ -42,7 +42,7 @@ export class EvolutionApiProvider implements WhatsAppProviderAdapter {
   parseInboundWebhook(
     payload: unknown,
     _headers: Record<string, string | string[] | undefined>,
-    _config?: TenantWhatsAppConfig
+    config?: TenantWhatsAppConfig
   ): NormalizedInboundMessage[] {
     if (!payload || typeof payload !== "object") {
       return [];
@@ -69,10 +69,11 @@ export class EvolutionApiProvider implements WhatsAppProviderAdapter {
     for (const item of items) {
       const key = item.key;
       const remoteJid = key?.remoteJid ?? "";
+      const isGroup = remoteJid.endsWith("@g.us");
       if (
         !key?.id ||
         !remoteJid ||
-        remoteJid.endsWith("@g.us") ||
+        (isGroup && config?.ignoreGroups !== false) ||
         remoteJid === "status@broadcast"
       ) {
         continue;
@@ -111,6 +112,8 @@ export class EvolutionApiProvider implements WhatsAppProviderAdapter {
         normalized.push({
           externalMessageId: key.id,
           senderPhone,
+          remoteJid,
+          ...(isGroup ? { isGroup: true } : {}),
           fromMe,
           inputType: "text",
           text: textBody,
@@ -124,6 +127,8 @@ export class EvolutionApiProvider implements WhatsAppProviderAdapter {
         normalized.push({
           externalMessageId: key.id,
           senderPhone,
+          remoteJid,
+          ...(isGroup ? { isGroup: true } : {}),
           fromMe,
           inputType: "audio",
           audioRef: {

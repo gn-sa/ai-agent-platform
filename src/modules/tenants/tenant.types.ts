@@ -8,6 +8,8 @@ export interface TenantWhatsAppConfig {
   provider: WhatsAppProviderType;
   debounceMs?: number;
   humanTakeoverMinutes?: number;
+  ignoredPhones?: string[];
+  ignoreGroups?: boolean;
   // Meta Cloud API
   metaPhoneNumberId?: string;
   metaAccessToken?: string;

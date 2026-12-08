@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { TenantWhatsAppConfig } from "../tenants/tenant.types.js";
 import { EvolutionApiProvider } from "./providers/evolution-api.provider.js";
 import { MetaCloudProvider, verifyMetaSignature } from "./providers/meta-cloud.provider.js";
+import { expandBrazilianPhoneVariants, isPhoneIgnored } from "./whatsapp.types.js";
 
 describe("MetaCloudProvider", () => {
   const metaConfig: TenantWhatsAppConfig = {
@@ -226,5 +227,26 @@ describe("EvolutionApiProvider", () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe(
       "https://evo.example.com/message/sendText/clinica-01"
     );
+  });
+});
+
+describe("Brazilian phone variants and ignoredPhones matching", () => {
+  it("expands 10/11-digit local phones to 55 + 12/13-digit variants", () => {
+    expect(expandBrazilianPhoneVariants("11988887777")).toEqual([
+      "5511988887777",
+      "551188887777"
+    ]);
+    expect(expandBrazilianPhoneVariants("+55 (11) 8888-7777")).toEqual([
+      "551188887777",
+      "5511988887777"
+    ]);
+  });
+
+  it("matches ignored phone with 9th digit against webhook without 9th digit and vice-versa", () => {
+    expect(isPhoneIgnored("551188887777", ["5511988887777"])).toBe(true);
+    expect(isPhoneIgnored("5511988887777", ["551188887777"])).toBe(true);
+    expect(isPhoneIgnored("5511988887777", ["1188887777"])).toBe(true);
+    expect(isPhoneIgnored("5511977776666", ["5511988887777"])).toBe(false);
+    expect(isPhoneIgnored("5511988887777", [])).toBe(false);
   });
 });

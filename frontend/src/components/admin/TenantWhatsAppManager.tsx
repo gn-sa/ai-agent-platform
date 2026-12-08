@@ -16,7 +16,9 @@ interface TenantWhatsAppManagerProps {
 const DEFAULT_CONFIG: AdminTenantWhatsAppConfig = {
   provider: "NONE",
   debounceMs: 4000,
-  humanTakeoverMinutes: 45
+  humanTakeoverMinutes: 45,
+  ignoredPhones: [],
+  ignoreGroups: true
 };
 
 export function TenantWhatsAppManager({
@@ -30,6 +32,9 @@ export function TenantWhatsAppManager({
   const [humanTakeoverMinutes, setHumanTakeoverMinutes] = useState<number>(
     base.humanTakeoverMinutes ?? 45
   );
+  const [ignoredPhones, setIgnoredPhones] = useState<string[]>(base.ignoredPhones ?? []);
+  const [newIgnoredPhone, setNewIgnoredPhone] = useState("");
+  const [ignoreGroups, setIgnoreGroups] = useState<boolean>(base.ignoreGroups ?? true);
 
   const [metaPhoneNumberId, setMetaPhoneNumberId] = useState(
     base.metaPhoneNumberId ?? ""
@@ -75,6 +80,27 @@ export function TenantWhatsAppManager({
     }
   }
 
+  function handleAddIgnoredPhone() {
+    const trimmed = newIgnoredPhone.trim();
+    if (!trimmed) {
+      return;
+    }
+    const digits = trimmed.replace(/\D+/g, "");
+    if (!digits) {
+      return;
+    }
+    const normalized =
+      digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+    if (!ignoredPhones.includes(normalized)) {
+      setIgnoredPhones((prev) => [...prev, normalized]);
+    }
+    setNewIgnoredPhone("");
+  }
+
+  function handleRemoveIgnoredPhone(phone: string) {
+    setIgnoredPhones((prev) => prev.filter((item) => item !== phone));
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSaving(true);
@@ -86,6 +112,8 @@ export function TenantWhatsAppManager({
         provider,
         debounceMs,
         humanTakeoverMinutes,
+        ignoredPhones,
+        ignoreGroups,
         ...(provider === "META_CLOUD"
           ? {
               metaPhoneNumberId: metaPhoneNumberId.trim(),
@@ -106,6 +134,8 @@ export function TenantWhatsAppManager({
       setProvider(saved.provider);
       setDebounceMs(saved.debounceMs);
       setHumanTakeoverMinutes(saved.humanTakeoverMinutes);
+      setIgnoredPhones(saved.ignoredPhones ?? []);
+      setIgnoreGroups(saved.ignoreGroups ?? true);
       setMetaPhoneNumberId(saved.metaPhoneNumberId ?? "");
       setMetaAccessToken(saved.metaAccessToken ?? "");
       setMetaVerifyToken(saved.metaVerifyToken ?? "");
@@ -196,6 +226,67 @@ export function TenantWhatsAppManager({
                 value={humanTakeoverMinutes}
                 onChange={(e) => setHumanTakeoverMinutes(Number(e.target.value) || 45)}
               />
+            </div>
+
+            <div className="admin-field">
+              <label className="admin-checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={ignoreGroups}
+                  onChange={(e) => setIgnoreGroups(e.target.checked)}
+                />{" "}
+                Ignorar mensagens de grupos (@g.us)
+              </label>
+            </div>
+
+            <div className="admin-field">
+              <label htmlFor="whatsapp-ignored-phone-input" className="admin-label">
+                Números Ignorados (não acionar IA)
+              </label>
+              <p className="admin-muted">
+                Números cadastrados aqui nunca consomem tokens do Gemini nem recebem
+                respostas automáticas.
+              </p>
+              <div className="admin-inline-actions">
+                <input
+                  id="whatsapp-ignored-phone-input"
+                  type="text"
+                  className="admin-input"
+                  placeholder="Ex: 11999999999 ou +55 11 99999-9999"
+                  value={newIgnoredPhone}
+                  onChange={(e) => setNewIgnoredPhone(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddIgnoredPhone();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="admin-button admin-button-secondary"
+                  onClick={handleAddIgnoredPhone}
+                >
+                  Adicionar
+                </button>
+              </div>
+              {ignoredPhones.length > 0 ? (
+                <ul className="admin-tag-list">
+                  {ignoredPhones.map((phone) => (
+                    <li key={phone} className="admin-tag-item">
+                      <span>{phone}</span>
+                      <button
+                        type="button"
+                        className="admin-button admin-button-secondary"
+                        onClick={() => handleRemoveIgnoredPhone(phone)}
+                        aria-label={`Remover ${phone}`}
+                      >
+                        Remover
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           </>
         ) : null}

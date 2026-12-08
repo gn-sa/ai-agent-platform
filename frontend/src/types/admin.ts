@@ -211,6 +211,8 @@ export interface AdminTenantWhatsAppConfig {
   provider: WhatsAppProviderType;
   debounceMs: number;
   humanTakeoverMinutes: number;
+  ignoredPhones: string[];
+  ignoreGroups?: boolean;
   metaPhoneNumberId?: string;
   metaAccessToken?: string;
   metaVerifyToken?: string;
@@ -228,6 +230,8 @@ export interface UpdateTenantWhatsAppConfigInput {
   provider: WhatsAppProviderType;
   debounceMs?: number;
   humanTakeoverMinutes?: number;
+  ignoredPhones?: string[];
+  ignoreGroups?: boolean;
   metaPhoneNumberId?: string;
   metaAccessToken?: string;
   metaVerifyToken?: string;

@@ -69,15 +69,13 @@ function createTestContext(options?: {
   const runTurnSpy = vi.spyOn(agentEngineService, "runTurn");
 
   const audioTranscriptionService = new AudioTranscriptionService();
-  if (options?.transcriptionError) {
-    vi.spyOn(audioTranscriptionService, "transcribe").mockRejectedValue(
-      options.transcriptionError
-    );
-  } else {
-    vi.spyOn(audioTranscriptionService, "transcribe").mockResolvedValue(
-      options?.transcriptionText ?? "Quero agendar para amanhã"
-    );
-  }
+  const transcribeSpy = options?.transcriptionError
+    ? vi
+        .spyOn(audioTranscriptionService, "transcribe")
+        .mockRejectedValue(options.transcriptionError)
+    : vi
+        .spyOn(audioTranscriptionService, "transcribe")
+        .mockResolvedValue(options?.transcriptionText ?? "Quero agendar para amanhã");
 
   const sendTextMessageMock = vi.fn(async () => undefined);
   const downloadAudioMediaMock = vi.fn(async () => ({
@@ -124,6 +122,8 @@ function createTestContext(options?: {
     conversationService,
     agentEngineService,
     runTurnSpy,
+    transcribeSpy,
+    downloadAudioMediaMock,
     sendTextMessageMock,
     orchestrator,
     toolRegistry
@@ -409,5 +409,147 @@ describe("WhatsAppOrchestratorService", () => {
       url: "/api/webhooks/whatsapp/meta?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=123456"
     });
     expect(verifyFail.statusCode).toBe(403);
+
+    const sanitizeRes = await app.inject({
+      method: "PUT",
+      url: `/api/admin/tenants/${tenant.id}/whatsapp`,
+      headers: { "x-admin-api-key": "secret-admin-key" },
+      payload: {
+        provider: "EVOLUTION",
+        ignoredPhones: ["+55 (11) 98888-7777", "11988887777", "", "  "],
+        ignoreGroups: true
+      }
+    });
+    expect(sanitizeRes.statusCode).toBe(200);
+    expect(
+      (sanitizeRes.json() as { data: { ignoredPhones: string[]; ignoreGroups: boolean } })
+        .data
+    ).toMatchObject({
+      ignoredPhones: ["5511988887777"],
+      ignoreGroups: true
+    });
+  });
+
+  it("silently ignores audio and text from ignoredPhones without calling transcription or AgentEngine", async () => {
+    vi.useFakeTimers();
+    const ctx = createTestContext();
+    const tenant = await ctx.tenantService.createTenant({
+      name: "Clínica Whitelist",
+      slug: "clinica-whitelist",
+      whatsappConfig: {
+        provider: "EVOLUTION",
+        debounceMs: 500,
+        ignoredPhones: ["5511988887777"],
+        ignoreGroups: true,
+        evolutionBaseUrl: "https://evo.local",
+        evolutionApiKey: "key",
+        evolutionInstanceName: "whitelist"
+      }
+    });
+    await ctx.agentService.createAgent({
+      tenantId: tenant.id,
+      name: "Atendente",
+      instructions: "Ajude o cliente",
+      model: "gemini-2.5-flash"
+    });
+
+    await ctx.orchestrator.handleInboundWebhook(
+      "EVOLUTION",
+      "clinica-whitelist",
+      {
+        messages: [
+          {
+            externalMessageId: "ignored-audio-1",
+            senderPhone: "551188887777",
+            fromMe: false,
+            inputType: "audio",
+            audioRef: { mediaId: "media-ignored", mimeType: "audio/ogg" },
+            timestamp: 1000
+          }
+        ]
+      },
+      {}
+    );
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(ctx.downloadAudioMediaMock).not.toHaveBeenCalled();
+    expect(ctx.transcribeSpy).not.toHaveBeenCalled();
+    expect(ctx.runTurnSpy).not.toHaveBeenCalled();
+    expect(ctx.sendTextMessageMock).not.toHaveBeenCalled();
+
+    const conversations = await ctx.conversationService.listConversationsByTenant(
+      tenant.id
+    );
+    expect(conversations).toHaveLength(0);
+    ctx.orchestrator.clearPendingTimers();
+  });
+
+  it("silently ignores group messages (@g.us) when ignoreGroups is enabled", async () => {
+    vi.useFakeTimers();
+    const debugSpy = vi.fn();
+    const ctx = createTestContext();
+    const orchestratorWithLogger = new WhatsAppOrchestratorService(
+      ctx.tenantService,
+      ctx.agentService,
+      ctx.conversationService,
+      ctx.agentEngineService,
+      new AudioTranscriptionService(),
+      {
+        evolutionProvider: ctx.orchestrator.getProvider("EVOLUTION"),
+        logger: { debug: debugSpy }
+      }
+    );
+
+    const tenant = await ctx.tenantService.createTenant({
+      name: "Clínica Grupos",
+      slug: "clinica-grupos",
+      whatsappConfig: {
+        provider: "EVOLUTION",
+        debounceMs: 500,
+        ignoreGroups: true,
+        evolutionBaseUrl: "https://evo.local",
+        evolutionApiKey: "key",
+        evolutionInstanceName: "grupos"
+      }
+    });
+    await ctx.agentService.createAgent({
+      tenantId: tenant.id,
+      name: "Atendente",
+      instructions: "Ajude o cliente",
+      model: "gemini-2.5-flash"
+    });
+
+    await orchestratorWithLogger.handleInboundWebhook(
+      "EVOLUTION",
+      "clinica-grupos",
+      {
+        messages: [
+          {
+            externalMessageId: "group-msg-1",
+            senderPhone: "120363000000000000",
+            remoteJid: "120363000000000000@g.us",
+            isGroup: true,
+            fromMe: false,
+            inputType: "text",
+            text: "Oi pessoal do grupo",
+            timestamp: 1000
+          }
+        ]
+      },
+      {}
+    );
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(debugSpy).toHaveBeenCalledTimes(1);
+    expect(ctx.runTurnSpy).not.toHaveBeenCalled();
+    expect(ctx.sendTextMessageMock).not.toHaveBeenCalled();
+
+    const conversations = await ctx.conversationService.listConversationsByTenant(
+      tenant.id
+    );
+    expect(conversations).toHaveLength(0);
+    orchestratorWithLogger.clearPendingTimers();
   });
 });
