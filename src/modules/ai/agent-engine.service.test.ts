@@ -589,4 +589,57 @@ describe("AgentEngineService", () => {
     expect(result.response?.provider).toBe("gemini");
     expect(result.assistantMessage?.content).toBe("Respondido pelo Gemini resiliente.");
   });
+
+  it("should inject immediate check_availability and automatic next-business-day directives when scheduling tools are allowed", async () => {
+    const provider: AIProvider = {
+      name: "gemini",
+      isAvailable: () => true,
+      supportsModel: (m) => m.startsWith("gemini-"),
+      generate: vi.fn().mockResolvedValue({
+        provider: "gemini",
+        model: "gemini-2.5-flash",
+        outputText: "Temos horários às 10:00.",
+        toolCalls: []
+      })
+    };
+
+    const { tenantService, agentService, conversationService, toolRegistry, engine } =
+      createEngineSetup([provider]);
+
+    toolRegistry.register({
+      name: "check_availability",
+      description: "Check calendar availability",
+      parametersSchema: z.object({ date: z.string() }),
+      execute: vi.fn()
+    });
+
+    const tenant = await tenantService.createTenant({
+      name: "Agenda Corp",
+      slug: "agenda-corp"
+    });
+    const agent = await agentService.createAgent({
+      tenantId: tenant.id,
+      name: "Agenda Bot",
+      instructions: "Ajude no agendamento.",
+      model: "gemini-2.5-flash",
+      allowedTools: ["check_availability"]
+    });
+    const conv = await conversationService.createConversation({
+      tenantId: tenant.id,
+      agentId: agent.id,
+      channel: "web"
+    });
+
+    await engine.runTurn({
+      tenantId: tenant.id,
+      conversationId: conv.id,
+      userMessage: "Quero agendar amanhã"
+    });
+
+    const sentInstructions = (provider.generate as ReturnType<typeof vi.fn>).mock
+      .calls[0]![0].instructions as string;
+    expect(sentInstructions).toContain("sem executar check_availability no mesmo turno");
+    expect(sentInstructions).toContain("Consulta automática do próximo dia útil");
+    expect(sentInstructions).toContain('nunca pergunte "Posso verificar o próximo dia útil?"');
+  });
 });
