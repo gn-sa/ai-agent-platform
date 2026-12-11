@@ -209,7 +209,11 @@ describe("GeminiProvider", () => {
       models: { generateContent: generateContentMock }
     } as unknown as GoogleGenAI;
 
-    const provider = new GeminiProvider({ client: mockClient });
+    const provider = new GeminiProvider({
+      client: mockClient,
+      retryDelaysMs: [],
+      fallbackModel: ""
+    });
     const req = {
       model: "gemini-2.5-flash",
       instructions: "Help",
@@ -341,5 +345,93 @@ describe("GeminiProvider", () => {
         }
       ]
     });
+  });
+
+  it("should retry up to 2 times with backoff on 503 PROVIDER_UNAVAILABLE and succeed", async () => {
+    vi.useFakeTimers();
+    try {
+      const generateContentMock = vi
+        .fn()
+        .mockRejectedValueOnce({ status: 503, message: "Service unavailable 1" })
+        .mockRejectedValueOnce({ status: 503, message: "Service unavailable 2" })
+        .mockResolvedValueOnce({
+          text: "Recuperado após retry!",
+          functionCalls: []
+        });
+
+      const mockClient = {
+        models: { generateContent: generateContentMock }
+      } as unknown as GoogleGenAI;
+
+      const warnSpy = vi.fn();
+      const provider = new GeminiProvider({
+        client: mockClient,
+        logger: { warn: warnSpy }
+      });
+
+      const promise = provider.generate({
+        model: "gemini-2.5-flash",
+        instructions: "Seja breve.",
+        items: [{ role: "user", content: "Olá" }]
+      });
+
+      await vi.advanceTimersByTimeAsync(600);
+      await vi.advanceTimersByTimeAsync(1400);
+
+      const response = await promise;
+      expect(response.model).toBe("gemini-2.5-flash");
+      expect(response.outputText).toBe("Recuperado após retry!");
+      expect(generateContentMock).toHaveBeenCalledTimes(3);
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("should switch to GEMINI_FALLBACK_MODEL when primary model persists in 503", async () => {
+    const generateContentMock = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 503, message: "Unavailable 1" })
+      .mockRejectedValueOnce({ status: 503, message: "Unavailable 2" })
+      .mockRejectedValueOnce({ status: 503, message: "Unavailable 3" })
+      .mockResolvedValueOnce({
+        text: "Resposta pelo modelo fallback!",
+        functionCalls: []
+      });
+
+    const mockClient = {
+      models: { generateContent: generateContentMock }
+    } as unknown as GoogleGenAI;
+
+    const warnSpy = vi.fn();
+    const provider = new GeminiProvider({
+      client: mockClient,
+      fallbackModel: "gemini-2.5-flash-lite",
+      retryDelaysMs: [1, 1],
+      logger: { warn: warnSpy }
+    });
+
+    const response = await provider.generate({
+      model: "gemini-2.5-flash",
+      instructions: "Seja breve.",
+      items: [{ role: "user", content: "Olá" }]
+    });
+
+    expect(response.provider).toBe("gemini");
+    expect(response.model).toBe("gemini-2.5-flash-lite");
+    expect(response.outputText).toBe("Resposta pelo modelo fallback!");
+    expect(generateContentMock).toHaveBeenCalledTimes(4);
+    expect(generateContentMock).toHaveBeenNthCalledWith(
+      4,
+      expect.objectContaining({ model: "gemini-2.5-flash-lite" })
+    );
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("gemini-2.5-flash-lite"),
+      expect.objectContaining({
+        primaryModel: "gemini-2.5-flash",
+        fallbackModel: "gemini-2.5-flash-lite"
+      })
+    );
   });
 });

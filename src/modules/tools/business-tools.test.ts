@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.js";
 import { AgentService } from "../agents/agent.service.js";
 import { InMemoryAgentRepository } from "../agents/in-memory-agent.repository.js";
@@ -93,6 +93,14 @@ function createBusinessToolsTestSetup() {
 }
 
 describe("Stage 24 — Business Tools, Human Handoff, Leads & Google Calendar", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-12-07T12:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it("should pause AI on request_human_handoff, skip AI on subsequent messages, and resume via resumeAi", async () => {
     const setup = createBusinessToolsTestSetup();
     const generateSpy = vi.fn().mockResolvedValue({

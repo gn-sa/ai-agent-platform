@@ -7,6 +7,8 @@ interface ChatMessageListProps {
   messages: ChatMessage[];
   isLoadingHistory: boolean;
   isSending: boolean;
+  showRetryPrompt?: boolean;
+  onRetry?: (() => void) | undefined;
 }
 
 function splitAssistantBubbles(content: string): string[] {
@@ -20,13 +22,15 @@ function splitAssistantBubbles(content: string): string[] {
 export function ChatMessageList({
   messages,
   isLoadingHistory,
-  isSending
+  isSending,
+  showRetryPrompt = false,
+  onRetry
 }: ChatMessageListProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, isSending]);
+  }, [messages.length, isSending, showRetryPrompt]);
 
   if (isLoadingHistory) {
     return (
@@ -38,7 +42,7 @@ export function ChatMessageList({
 
   const safeMessages = messages.filter((m): m is ChatMessage => Boolean(m));
 
-  if (safeMessages.length === 0 && !isSending) {
+  if (safeMessages.length === 0 && !isSending && !showRetryPrompt) {
     return (
       <div className="chat-messages chat-messages-center">
         <div className="chat-empty-state">
@@ -85,6 +89,28 @@ export function ChatMessageList({
         <div className="chat-message-row chat-message-row-assistant">
           <div className="chat-bubble chat-bubble-assistant chat-bubble-loading">
             <span className="chat-status-text">Assistente está digitando...</span>
+          </div>
+        </div>
+      )}
+
+      {showRetryPrompt && !isSending && (
+        <div className="chat-message-row chat-message-row-assistant">
+          <div
+            className="chat-bubble chat-bubble-assistant chat-bubble-retry"
+            role="status"
+          >
+            <p className="chat-bubble-text">
+              Tive uma rápida instabilidade por aqui, mas já podemos continuar. Clique em tentar novamente para enviar sua última mensagem.
+            </p>
+            {onRetry ? (
+              <button
+                type="button"
+                className="chat-retry-button"
+                onClick={onRetry}
+              >
+                Tentar novamente
+              </button>
+            ) : null}
           </div>
         </div>
       )}

@@ -208,4 +208,40 @@ describe("AIService and GeminiProvider", () => {
     const unavailableCatalog = noneConfigured.listModelCatalog();
     expect(unavailableCatalog.every((m) => m.provider === "gemini" && !m.available)).toBe(true);
   });
+
+  it("should chain to a secondary provider when GeminiProvider fails recoverably after retries and fallback", async () => {
+    const generateContentMock = vi
+      .fn()
+      .mockRejectedValue({ status: 503, message: "Gemini completely down" });
+
+    const mockClient = {
+      models: { generateContent: generateContentMock }
+    } as unknown as GoogleGenAI;
+
+    const geminiProvider = new GeminiProvider({
+      client: mockClient,
+      fallbackModel: "gemini-2.5-flash-lite",
+      retryDelaysMs: [1, 1],
+      logger: { warn: vi.fn() }
+    });
+
+    const secondaryProvider: AIProvider = {
+      name: "openai",
+      isAvailable: () => true,
+      generate: vi.fn().mockResolvedValue({
+        provider: "openai",
+        model: "gpt-4o-mini",
+        outputText: "Handled by OpenAI",
+        toolCalls: []
+      })
+    };
+
+    const aiService = new AIService([geminiProvider, secondaryProvider]);
+    const response = await aiService.generate(baseRequest);
+
+    expect(generateContentMock).toHaveBeenCalledTimes(4);
+    expect(secondaryProvider.generate).toHaveBeenCalledTimes(1);
+    expect(response.provider).toBe("openai");
+    expect(response.outputText).toBe("Handled by OpenAI");
+  });
 });

@@ -68,7 +68,10 @@ function createDatabaseDependencies(
   });
   const toolService = new ToolService(toolRegistry, conversationService, agentService);
   const aiService = new AIService([
-    new GeminiProvider({ apiKey: env.GEMINI_API_KEY })
+    new GeminiProvider({
+      apiKey: env.GEMINI_API_KEY,
+      fallbackModel: env.GEMINI_FALLBACK_MODEL
+    })
   ]);
   const knowledgeRepository = new PrismaKnowledgeRepository(connection.prisma);
   const knowledgeService = new KnowledgeService(knowledgeRepository, tenantService);

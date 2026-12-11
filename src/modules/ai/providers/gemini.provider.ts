@@ -14,21 +14,58 @@ import type {
   AIUsage
 } from "../ai.types.js";
 
+export interface GeminiProviderLogger {
+  warn: (message: string, meta?: unknown) => void;
+}
+
 export interface GeminiProviderOptions {
   apiKey?: string | undefined;
   client?: GoogleGenAI;
   temperature?: number | undefined;
+  fallbackModel?: string | undefined;
+  retryDelaysMs?: readonly number[] | undefined;
+  logger?: GeminiProviderLogger | undefined;
 }
 
 const DEFAULT_GEMINI_TEMPERATURE = 0.2;
+const DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-2.5-flash-lite";
+const ALTERNATE_GEMINI_FALLBACK_MODEL = "gemini-2.0-flash";
+const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [600, 1400];
+
+const TRANSIENT_NETWORK_CODES = new Set([
+  "ETIMEDOUT",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "EAI_AGAIN",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT"
+]);
+
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
 
 export class GeminiProvider implements AIProvider {
   readonly name = "gemini" as const;
   private readonly client: GoogleGenAI | null;
   private readonly temperature: number;
+  private readonly explicitFallbackModel: string | undefined;
+  private readonly hasExplicitFallbackOption: boolean;
+  private readonly retryDelaysMs: readonly number[];
+  private readonly logger: GeminiProviderLogger;
 
   constructor(options: GeminiProviderOptions = {}) {
     this.temperature = options.temperature ?? DEFAULT_GEMINI_TEMPERATURE;
+    this.hasExplicitFallbackOption = options.fallbackModel !== undefined;
+    this.explicitFallbackModel = options.fallbackModel?.trim() || undefined;
+    this.retryDelaysMs = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
+    this.logger = options.logger ?? console;
 
     if (options.client) {
       this.client = options.client;
@@ -72,46 +109,122 @@ export class GeminiProvider implements AIProvider {
       })
     );
 
-    try {
-      const response = await this.client.models.generateContent({
-        model: request.model,
-        contents,
-        config: {
-          systemInstruction: request.instructions,
-          temperature: this.temperature,
-          ...(functionDeclarations && functionDeclarations.length > 0
-            ? { tools: [{ functionDeclarations }] }
+    let lastRecoverableError: AIProviderError | null = null;
+
+    for (let attempt = 0; attempt <= this.retryDelaysMs.length; attempt += 1) {
+      if (attempt > 0) {
+        const delayMs = this.retryDelaysMs[attempt - 1] ?? 0;
+        await sleep(delayMs);
+      }
+
+      try {
+        return await this.generateWithModel(
+          request.model,
+          contents,
+          request.instructions,
+          functionDeclarations
+        );
+      } catch (error) {
+        const mappedError = this.mapError(error);
+        if (!mappedError.recoverable) {
+          throw mappedError;
+        }
+        lastRecoverableError = mappedError;
+      }
+    }
+
+    const fallbackModel = this.resolveFallbackModel(request.model);
+    if (fallbackModel) {
+      this.logger.warn(
+        `[GeminiProvider] Primary model "${request.model}" unavailable after retries; falling back to "${fallbackModel}"`,
+        {
+          code: lastRecoverableError?.code,
+          primaryModel: request.model,
+          fallbackModel
+        }
+      );
+
+      try {
+        return await this.generateWithModel(
+          fallbackModel,
+          contents,
+          request.instructions,
+          functionDeclarations
+        );
+      } catch (fallbackError) {
+        throw this.mapError(fallbackError);
+      }
+    }
+
+    throw lastRecoverableError!;
+  }
+
+  private resolveFallbackModel(primaryModel: string): string | undefined {
+    const normalizedPrimary = primaryModel.trim().toLowerCase();
+
+    if (this.hasExplicitFallbackOption) {
+      if (
+        !this.explicitFallbackModel ||
+        this.explicitFallbackModel.toLowerCase() === normalizedPrimary ||
+        !this.supportsModel(this.explicitFallbackModel)
+      ) {
+        return undefined;
+      }
+      return this.explicitFallbackModel;
+    }
+
+    const candidate =
+      normalizedPrimary === DEFAULT_GEMINI_FALLBACK_MODEL
+        ? ALTERNATE_GEMINI_FALLBACK_MODEL
+        : DEFAULT_GEMINI_FALLBACK_MODEL;
+
+    return candidate.toLowerCase() !== normalizedPrimary && this.supportsModel(candidate)
+      ? candidate
+      : undefined;
+  }
+
+  private async generateWithModel(
+    model: string,
+    contents: Content[],
+    instructions: string,
+    functionDeclarations: FunctionDeclaration[] | undefined
+  ): Promise<AIGenerateResponse> {
+    const response = await this.client!.models.generateContent({
+      model,
+      contents,
+      config: {
+        systemInstruction: instructions,
+        temperature: this.temperature,
+        ...(functionDeclarations && functionDeclarations.length > 0
+          ? { tools: [{ functionDeclarations }] }
+          : {})
+      }
+    });
+
+    const toolCalls = this.extractToolCalls(response);
+
+    const usageMeta = response.usageMetadata;
+    const usage: AIUsage | undefined = usageMeta
+      ? {
+          ...(usageMeta.promptTokenCount !== undefined
+            ? { inputTokens: usageMeta.promptTokenCount }
+            : {}),
+          ...(usageMeta.candidatesTokenCount !== undefined
+            ? { outputTokens: usageMeta.candidatesTokenCount }
+            : {}),
+          ...(usageMeta.totalTokenCount !== undefined
+            ? { totalTokens: usageMeta.totalTokenCount }
             : {})
         }
-      });
+      : undefined;
 
-      const toolCalls = this.extractToolCalls(response);
-
-      const usageMeta = response.usageMetadata;
-      const usage: AIUsage | undefined = usageMeta
-        ? {
-            ...(usageMeta.promptTokenCount !== undefined
-              ? { inputTokens: usageMeta.promptTokenCount }
-              : {}),
-            ...(usageMeta.candidatesTokenCount !== undefined
-              ? { outputTokens: usageMeta.candidatesTokenCount }
-              : {}),
-            ...(usageMeta.totalTokenCount !== undefined
-              ? { totalTokens: usageMeta.totalTokenCount }
-              : {})
-          }
-        : undefined;
-
-      return {
-        provider: this.name,
-        model: request.model,
-        outputText: response.text ?? "",
-        toolCalls,
-        ...(usage ? { usage } : {})
-      };
-    } catch (error) {
-      throw this.mapError(error);
-    }
+    return {
+      provider: this.name,
+      model,
+      outputText: response.text ?? "",
+      toolCalls,
+      ...(usage ? { usage } : {})
+    };
   }
 
   private mapItemsToContents(items: AIConversationItem[]): Content[] {
@@ -305,11 +418,23 @@ export class GeminiProvider implements AIProvider {
       );
     }
 
+    const errorCode =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code ?? "")
+        : "";
+    const lowerMessage = message.toLowerCase();
+
     if (
-      error instanceof Error &&
-      (error.name === "TypeError" ||
-        error.message.toLowerCase().includes("fetch failed") ||
-        error.message.toLowerCase().includes("network"))
+      (error instanceof Error &&
+        (error.name === "TypeError" ||
+          error.name === "TimeoutError" ||
+          error.name === "AbortError")) ||
+      TRANSIENT_NETWORK_CODES.has(errorCode) ||
+      lowerMessage.includes("fetch failed") ||
+      lowerMessage.includes("network") ||
+      lowerMessage.includes("timeout") ||
+      lowerMessage.includes("timed out") ||
+      lowerMessage.includes("socket hang up")
     ) {
       return new AIProviderError(
         this.name,

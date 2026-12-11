@@ -45,9 +45,11 @@ export function ChatWidget({
     isSending,
     aiPaused,
     error,
+    canRetry,
     sessionExpired,
     hasActiveConversation,
     sendMessage,
+    retryLastMessage,
     startNewConversation
   } = useChat(tenantSlug);
 
@@ -109,6 +111,10 @@ export function ChatWidget({
           messages={messages}
           isLoadingHistory={isLoadingHistory}
           isSending={isSending}
+          showRetryPrompt={canRetry}
+          onRetry={() => {
+            void retryLastMessage();
+          }}
         />
 
         {aiPaused ? (

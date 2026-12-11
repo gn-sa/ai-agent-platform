@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatWidget } from "./ChatWidget";
 
@@ -205,7 +205,7 @@ describe("ChatWidget", () => {
     expect(screen.queryByText("Olá do Tenant A")).not.toBeInTheDocument();
   });
 
-  it("should handle expired session (401), rate limit (429), and service unavailable (503)", async () => {
+  it("should handle expired session (401) and rate limit (429)", async () => {
     window.sessionStorage.setItem(
       "ai_chat_session:acme",
       JSON.stringify({
@@ -249,24 +249,133 @@ describe("ChatWidget", () => {
         )
       ).toBeInTheDocument();
     });
+  });
 
-    // Erro 503 ao enviar mensagem
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse(503, {
-        error: { code: "SERVICE_UNAVAILABLE", message: "AI service is temporarily unavailable" }
-      })
-    );
+  it("should silently retry after 1500ms on 503 and succeed without showing error banner", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fetchMock
+        .mockResolvedValueOnce(
+          jsonResponse(503, {
+            error: { code: "SERVICE_UNAVAILABLE", message: "Unavailable" }
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            data: {
+              conversationId: "conv-retry-ok",
+              sessionToken: "token-retry-ok",
+              expiresAt: "2026-12-03T00:00:00.000Z",
+              message: {
+                id: "msg-retry-ok",
+                role: "assistant",
+                content: "Tudo certo por aqui!",
+                createdAt: "2026-12-01T16:00:02.000Z"
+              }
+            }
+          })
+        );
 
-    fireEvent.change(input, { target: { value: "Teste 503" } });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+      render(<ChatWidget tenantSlug="mao-de-cera" />);
 
-    await waitFor(() => {
+      const input = screen.getByLabelText("Mensagem");
+      fireEvent.change(input, { target: { value: "Oi, tudo bem?" } });
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText("Tudo certo por aqui!")).toBeInTheDocument();
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(
-        screen.getByText(
+        screen.queryByText(
           "O assistente está temporariamente indisponível. Tente novamente em instantes."
         )
-      ).toBeInTheDocument();
-    });
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("should show friendly in-chat message and Tentar novamente button after silent retry fails on 503", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fetchMock
+        .mockResolvedValueOnce(
+          jsonResponse(503, {
+            error: { code: "SERVICE_UNAVAILABLE", message: "Unavailable 1" }
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(503, {
+            error: { code: "SERVICE_UNAVAILABLE", message: "Unavailable 2" }
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            data: {
+              conversationId: "conv-retry-manual",
+              sessionToken: "token-retry-manual",
+              expiresAt: "2026-12-03T00:00:00.000Z",
+              message: {
+                id: "msg-manual-ok",
+                role: "assistant",
+                content: "Pronto, recebi sua mensagem!",
+                createdAt: "2026-12-01T16:00:05.000Z"
+              }
+            }
+          })
+        );
+
+      render(<ChatWidget tenantSlug="mao-de-cera" />);
+
+      const input = screen.getByLabelText("Mensagem");
+      fireEvent.change(input, { target: { value: "Quero agendar" } });
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            "Tive uma rápida instabilidade por aqui, mas já podemos continuar. Clique em tentar novamente para enviar sua última mensagem."
+          )
+        ).toBeInTheDocument();
+      });
+
+      expect(
+        screen.queryByText(
+          "O assistente está temporariamente indisponível. Tente novamente em instantes."
+        )
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+      const retryButton = screen.getByRole("button", { name: "Tentar novamente" });
+      fireEvent.click(retryButton);
+
+      await waitFor(() => {
+        expect(screen.getByText("Pronto, recebi sua mensagem!")).toBeInTheDocument();
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        3,
+        "http://localhost:3000/api/chat/mao-de-cera/messages",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ message: "Quero agendar" })
+        })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("should render close button when isEmbedded is true and postMessage to parent window", () => {

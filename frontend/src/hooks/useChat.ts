@@ -19,11 +19,31 @@ export interface UseChatResult {
   isSending: boolean;
   aiPaused: boolean;
   error: string | null;
+  canRetry: boolean;
   sessionExpired: boolean;
   hasActiveConversation: boolean;
   sendMessage: (content: string) => Promise<boolean>;
+  retryLastMessage: () => Promise<boolean>;
   startNewConversation: () => void;
   clearError: () => void;
+}
+
+const SILENT_RETRY_DELAY_MS = 1500;
+
+function isTransientChatError(err: unknown): boolean {
+  return (
+    err instanceof ChatApiError &&
+    (err.status === 0 ||
+      err.status === 502 ||
+      err.status === 503 ||
+      err.status === 504)
+  );
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 export function useChat(tenantSlug: string): UseChatResult {
@@ -33,6 +53,7 @@ export function useChat(tenantSlug: string): UseChatResult {
   const [isSending, setIsSending] = useState<boolean>(false);
   const [aiPaused, setAiPaused] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryableMessage, setRetryableMessage] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState<boolean>(false);
 
   useEffect(() => {
@@ -40,6 +61,7 @@ export function useChat(tenantSlug: string): UseChatResult {
     setMessages([]);
     setAiPaused(false);
     setError(null);
+    setRetryableMessage(null);
     setSessionExpired(false);
 
     const stored = loadChatSession(tenantSlug);
@@ -99,6 +121,7 @@ export function useChat(tenantSlug: string): UseChatResult {
       }
 
       setError(null);
+      setRetryableMessage(null);
       setSessionExpired(false);
 
       const optimisticId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -112,18 +135,18 @@ export function useChat(tenantSlug: string): UseChatResult {
       setMessages((prev) => [...prev, optimisticUserMessage]);
       setIsSending(true);
 
-      try {
-        const result = await sendChatMessage({
-          tenantSlug,
-          message: trimmed,
-          ...(session
-            ? {
-                conversationId: session.conversationId,
-                sessionToken: session.sessionToken
-              }
-            : {})
-        });
+      const requestParams = {
+        tenantSlug,
+        message: trimmed,
+        ...(session
+          ? {
+              conversationId: session.conversationId,
+              sessionToken: session.sessionToken
+            }
+          : {})
+      };
 
+      const applySuccess = (result: Awaited<ReturnType<typeof sendChatMessage>>) => {
         if (!session && result.sessionToken) {
           const newSession: StoredChatSession = {
             tenantSlug,
@@ -139,8 +162,42 @@ export function useChat(tenantSlug: string): UseChatResult {
           setMessages((prev) => [...prev, assistantMessage]);
         }
         setAiPaused(Boolean(result.aiPaused) || assistantMessage == null);
+      };
+
+      try {
+        const result = await sendChatMessage(requestParams);
+        applySuccess(result);
         return true;
       } catch (err) {
+        if (isTransientChatError(err)) {
+          await waitMs(SILENT_RETRY_DELAY_MS);
+          try {
+            const retryResult = await sendChatMessage(requestParams);
+            applySuccess(retryResult);
+            return true;
+          } catch (retryErr) {
+            setMessages((prev) => prev.filter((msg) => msg.id !== optimisticId));
+
+            if (isTransientChatError(retryErr)) {
+              setRetryableMessage(trimmed);
+              return false;
+            }
+
+            if (retryErr instanceof ChatApiError && retryErr.status === 401) {
+              clearChatSession(tenantSlug);
+              setSession(null);
+              setSessionExpired(true);
+            }
+
+            setError(
+              retryErr instanceof Error
+                ? retryErr.message
+                : "Não foi possível enviar sua mensagem."
+            );
+            return false;
+          }
+        }
+
         setMessages((prev) => prev.filter((msg) => msg.id !== optimisticId));
 
         if (err instanceof ChatApiError && err.status === 401) {
@@ -162,12 +219,20 @@ export function useChat(tenantSlug: string): UseChatResult {
     [isSending, session, tenantSlug]
   );
 
+  const retryLastMessage = useCallback(async (): Promise<boolean> => {
+    if (!retryableMessage) {
+      return false;
+    }
+    return sendMessage(retryableMessage);
+  }, [retryableMessage, sendMessage]);
+
   const startNewConversation = useCallback(() => {
     clearChatSession(tenantSlug);
     setSession(null);
     setMessages([]);
     setAiPaused(false);
     setError(null);
+    setRetryableMessage(null);
     setSessionExpired(false);
   }, [tenantSlug]);
 
@@ -181,9 +246,11 @@ export function useChat(tenantSlug: string): UseChatResult {
     isSending,
     aiPaused,
     error,
+    canRetry: retryableMessage !== null,
     sessionExpired,
     hasActiveConversation: session !== null,
     sendMessage,
+    retryLastMessage,
     startNewConversation,
     clearError
   };
